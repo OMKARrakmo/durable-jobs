@@ -1,0 +1,19 @@
+package com.omkar.durablejobs;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@EnabledIfEnvironmentVariable(named = "RUN_DB_TESTS", matches = "true")
+@SpringBootTest(properties = {
+		"spring.datasource.url=jdbc:postgresql://localhost:5432/durable_jobs_test",
+		"spring.datasource.username=${TEST_DB_USER}",
+		"spring.datasource.password=${TEST_DB_PASSWORD}"
+})
+class DurableJobsApplicationTests {
+
+	@Test
+	void contextLoads() {
+	}
+
+}
