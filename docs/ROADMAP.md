@@ -10,3 +10,7 @@ Foundation review and explicit developer approval precede M1. Each milestone bui
 | 4. Concurrent workers | Choose an atomic claim strategy with real PostgreSQL and take only as much work as can execute. | Coordinate two independent workers racing for one eligible job. Verify one successful claim and one receiver call, and explain the database mechanism. |
 
 After v1, consider expiring leases with stale-worker protection, submission and receiver idempotency, then queue and worker metrics. These are separate extensions.
+
+## Current milestone status
+
+As of 14 December 2026, M1 is implemented and the developer reports the discussed functional checks working except transaction/failed-commit verification. Full M1 acceptance remains pending that check; developer-understanding evidence and merge readiness remain separate and pending. M2 has not started. See [CURRENT.md](../CURRENT.md) for reported evidence and limitations.

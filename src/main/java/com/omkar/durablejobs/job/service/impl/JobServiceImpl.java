@@ -1,0 +1,54 @@
+package com.omkar.durablejobs.job.service.impl;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import com.omkar.durablejobs.common.exception.JobNotFoundException;
+import com.omkar.durablejobs.job.dto.CreateJobRequest;
+import com.omkar.durablejobs.job.dto.JobResponse;
+import com.omkar.durablejobs.job.entity.Job;
+import com.omkar.durablejobs.job.repository.JobRepository;
+import com.omkar.durablejobs.job.service.JobService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+@RequiredArgsConstructor
+public class JobServiceImpl implements JobService {
+    private static final int MAX_PAYLOAD_BYTES = 65_536;
+    private final JobRepository repository;
+    private final JsonMapper jsonMapper;
+
+
+    @Override
+    @Transactional
+    public JobResponse create(CreateJobRequest request) {
+        if (request == null || request.payload() == null || !request.payload().isObject()) {
+            throw new jakarta.validation.ValidationException("Payload must be a JSON object");
+        }
+        String payload = jsonMapper.writer().without(SerializationFeature.INDENT_OUTPUT)
+                .writeValueAsString(request.payload());
+        if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
+            throw new jakarta.validation.ValidationException("Payload exceeds 65536 UTF-8 bytes");
+        }
+        Job saved = repository.save(new Job(payload, Instant.now().truncatedTo(ChronoUnit.MICROS)));
+        return toResponse(saved);
+    }
+
+    @Override
+    public JobResponse getById(UUID id) {
+        return toResponse(repository.findById(id).orElseThrow(() -> new JobNotFoundException(id)));
+    }
+
+
+    // helper method to convert Job entity to JobResponse DTO
+    private JobResponse toResponse(Job job) {
+        return new JobResponse(job.getId(), job.getStatus(),
+                jsonMapper.readTree(job.getPayload()), job.getCreatedAt());
+    }
+}
+
