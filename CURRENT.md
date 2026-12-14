@@ -103,4 +103,4 @@ Stop for developer review of Task 4. M1 now provides submission and persisted UU
 
 Lookup now passes the requested UUID to JobNotFoundException, which constructs `Job not found: <UUID>`. The dedicated 404 handler returns that message in the existing numeric-status/message body. UUID text is canonical lowercase. Other responses are unchanged; API documentation reflects the change.
 
-Developer verification remains pending: build and start the app, GET an unknown valid UUID (404 containing that ID), an existing UUID (200), and a malformed UUID (existing generic 400). No Maven or runtime checks were run by the agent. Developer-understanding evidence and merge readiness remain pending separately.
+Developer verification Done: build and start the app, GET an unknown valid UUID (404 containing that ID), an existing UUID (200), and a malformed UUID (existing generic 400). No Maven or runtime checks were run by the agent. 
