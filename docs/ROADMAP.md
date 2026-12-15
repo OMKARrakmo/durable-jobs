@@ -13,4 +13,4 @@ After v1, consider expiring leases with stale-worker protection, submission and 
 
 ## Current milestone status
 
-As of 14 December 2026, M1 is implemented and the developer reports the discussed functional checks working except transaction/failed-commit verification. Full M1 acceptance remains pending that check; developer-understanding evidence and merge readiness remain separate and pending. M2 has not started. See [CURRENT.md](../CURRENT.md) for reported evidence and limitations.
+As of 15 December 2026, M1 is implemented and all M1 functional acceptance checks are complete based on developer reports. The developer confirmed the final failed-commit check: generic 500, no 202/Location, and no persisted job. Latest automated test results remain unrecorded; developer-understanding evidence and merge readiness remain separate and incomplete. Approved M2 Tasks 1-2 (execution states and transactional claim/completion persistence) are implemented, and the developer reports all slice verification successful. Worker delivery has not been implemented; M2 as a whole remains incomplete. See [CURRENT.md](../CURRENT.md) for reported evidence and limitations.

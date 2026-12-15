@@ -1,6 +1,6 @@
 # Durable Jobs
 
-A Spring Boot learning project for durable webhook delivery. The goal is to submit a job, follow its state across restarts, and explain how retries and competing workers behave. M1 submission and lookup are implemented. The developer reports functional checks working; controlled failed-commit verification and full acceptance remain pending. [Current state and next task](CURRENT.md)
+A Spring Boot learning project for durable webhook delivery. The goal is to submit a job, follow its state across restarts, and explain how retries and competing workers behave. M1 submission and lookup are implemented, with all M1 functional acceptance checks complete based on developer reports, including failed-commit verification confirmed on 15 December 2026. Automated test results and learning evidence are tracked separately. [Current state and next task](CURRENT.md)
 
 ## Run locally
 

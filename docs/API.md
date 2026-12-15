@@ -1,6 +1,6 @@
 # M1 API
 
-Implemented. On 14 December 2026, the developer reported the discussed functional checks working except transaction/failed-commit verification. Detailed test outputs were not supplied; see CURRENT.md for evidence and remaining acceptance work.
+Implemented; all M1 functional acceptance checks are complete based on developer reports. The developer reported the functional checks working on 14 December 2026 and confirmed the remaining failed-commit check on 15 December. Detailed test outputs were not supplied; see [CURRENT.md](../CURRENT.md) for evidence and separate automated-test and learning records.
 
 POST `/api/jobs` with `Content-Type: application/json`:
 
@@ -28,4 +28,4 @@ Errors contain only numeric `status` and a safe `message`:
 | 404 | Job not found: <UUID> | Valid UUID with no matching row; requested UUID is shown in canonical lowercase form |
 | 500 | Internal server error | Unexpected errors, including failed commit |
 
-No database exception details or raw payloads are included. The developer reports the discussed payload boundary checks working, without supplying individual byte measurements. Failed-commit verification remains pending; successful POST/SQL lookup does not demonstrate the failed-commit path.
+No database exception details or raw payloads are included in these error responses. The developer reports the discussed payload boundary checks working, without supplying individual byte measurements. On 15 December 2026, the developer explicitly confirmed that a failed commit returned a generic 500, no 202/Location, and left no persisted job. This is developer-reported verification; no agent runtime check or captured logs accompany it.

@@ -1,112 +1,101 @@
 # Current state
 
-## Latest status - developer report, 14 December 2026
+## M2 combined Tasks 1-2 complete - developer-reported verification, 15 December 2026
 
-M1 durable submission and UUID lookup are implemented. The developer reports that everything in the discussed verification checklist is checked and working except the transaction/failed-commit check. This records developer-reported results, not agent-executed tests or captured logs.
+The developer reports: "done verified everything good job" for this slice. Record Tasks 1-2 as implemented and successfully verified by the developer. Individual commands, SQL results, logs, and automated test pass/skip counts were not supplied, so no particular automated result or reproducible concurrency guarantee is inferred. M2 as a whole remains incomplete; worker coordination and webhook delivery are outside this slice. Await the developer's next instruction.
 
-- Reported working: build/startup, POST 202 and Location, SQL row lookup, retrieval after restart, matching persisted fields, invalid-input rejection without insertion, existing-job lookup, and missing-job 404 including the requested UUID.
-- The report covers the discussed payload checks, including empty/nested objects and the exact 65,536/65,537 UTF-8 byte boundary. Individual requests, measurements, commands, logs, and automated test pass/skip counts were not supplied.
-- Earlier V1 migration/schema observations and the developer's GenerationType.UUID mapping change are retained in the historical notes below. The latest submission/retrieval report provides functional persistence evidence; it does not establish a particular integration-test result.
-- Still pending: deliberately fail a transaction at commit and verify a generic 500, no 202/Location, and no persisted job. Successful POST, SQL lookup, and restart retrieval do not demonstrate the failed-commit path.
-- Developer-understanding evidence remains separate: flow/key classes, three failures, test understanding, small modification, and opt-in isolated fault debugging are not all recorded. Full M1 acceptance and merge readiness remain pending.
+Developer style preference (supersedes the earlier restriction): use normal, idiomatic Java and Spring Boot. Use lambdas, Optional, streams, method references, and concise expressions when they improve readability; avoid clever or overly compact code. Preserve behavior and functionality during readability changes. Do not simplify Java practices solely for learning; the developer will request explanations as needed. There is no M4 restriction on concise syntax. JobExecutionService.claimNext retains its readable explicit flow and QueuedJobView projection; complete directly returns whether the guarded update affected one row. The developer's explicit null-ID check and repository query edits remain intact. This readability update changes no intended behavior; diff checking passed. The latest developer verification report is recorded above.
 
-## Current implementation and checkout details
+Approved scope: extend execution states and add transactional claim/completion persistence operations. Confirmed this checkout contains M1 submission and UUID lookup. Added V2__allow_execution_statuses.sql to replace jobs_status_check with QUEUED, RUNNING, SUCCEEDED, and FAILED; V1 and existing rows are left intact. JobStatus now matches V2. No entity setters or UUID-generation changes were introduced.
 
-The approved controller/service/DTO/repository/entity structure provides POST /api/jobs and GET /api/jobs/{id}. JSON objects are validated and compact UTF-8 payloads are limited to 65,536 bytes. JPA generates UUIDs; new jobs use QUEUED and an application timestamp truncated to microseconds. The public create implementation is transactional; the controller builds 202 only after the service proxy returns. Missing-job errors include the requested UUID. See docs/API.md and docs/ARCHITECTURE.md.
+JobRepository selects the first matching status ordered by created_at then UUID, projecting only ID and stored JSON through QueuedJobView. Its guarded claim and completion updates return row counts. Bulk updates flush before executing and clear the persistence context afterward so previously managed entities do not retain stale status; callers must account for that clearing if joining a wider transaction.
 
-Application settings bind to 127.0.0.1:8080. The .env import is currently commented out, so configure DB_PASSWORD and any DB_URL/DB_USER overrides in the launching environment or IDE. Hibernate/database logger categories are disabled, but spring.jpa.show-sql is currently true and can print SQL directly. These settings were inspected, not changed in this documentation update.
+The concrete, constructor-injected JobExecutionService has two public transactional methods. claimNext selects one QUEUED candidate and updates only that UUID while still QUEUED; only a one-row update produces an immutable ClaimedJob(UUID, stored JSON). No candidate or a zero-row update returns empty, without a retry loop. complete rejects null/nonterminal outcomes, accepts only SUCCEEDED or FAILED, and returns true only for a one-row update from RUNNING; missing IDs and non-RUNNING rows return false. Null IDs are rejected. ClaimedJob is a two-field record; a builder was unnecessary.
 
-Both JobRepositoryIntegrationTests and DurableJobsApplicationTests now require RUN_DB_TESTS=true and explicitly target durable_jobs_test using required TEST_DB_USER/TEST_DB_PASSWORD placeholders without development-credential fallbacks. Each asserts SELECT current_database() returns durable_jobs_test. Flyway has no separate connection configured and uses the selected test datasource; test transaction rollback does not undo migrations. Main application properties are unchanged and default to durable_jobs, subject to DB_URL overrides. These are source-inspection findings, not verified runtime connections.
+Transactions use Spring's default REQUIRED propagation. Call the injected Spring proxy: without an enclosing transaction it commits before returning to the caller; with an enclosing transaction commit waits for the outer boundary. Commit errors propagate. There is no worker, scheduler, HTTP call, retry, lease recovery, or new API entry point in this slice. A lost candidate race can return empty while other queued jobs exist. No reproducible PostgreSQL concurrency evidence was supplied with the developer's successful slice verification report.
 
-### Test database configuration fix - 14 December 2026
+Verification performed by the agent: source/diff review only; git diff --check passed with line-ending conversion warnings. No Maven, application startup, SQL, or database execution was performed by the agent. No test was added or modified, as explicitly requested. Existing tests do not cover the new claim/completion behavior. The developer subsequently reported all slice verification successful; detailed outputs remain unrecorded. M1 API code, Job entity, UUID generation, V1, and test sources are unchanged in this slice. Earlier staged documentation changes were preserved without staging or committing these edits.
 
-The test configuration discrepancy is resolved in source. Previously, the repository test's inline SpringBootTest properties explicitly selected durable_jobs and DB_USER/DB_PASSWORD, with no opt-in annotation. Aligned those properties and its guard with the startup test. Added database identity assertions to both tests and updated README test instructions. No production code, mappings, repository implementation, migrations, or databases were modified. Runtime verification remains pending as recorded below.
+### Developer verification for this slice
 
-Agent verification: git diff --check passed (only a line-ending conversion warning). Attempted `.\mvnw.cmd -B test`; the wrapper failed before compilation with `Cannot index into a null array` and `Cannot start maven from wrapper`. No standalone mvn is available on PATH; Java reports version 21.0.10. TEST_DB_USER, TEST_DB_PASSWORD, and RUN_DB_TESTS are unset in this session. No tests executed; compilation, skip counts, live database identity, and Flyway execution remain pending. Developer can run `.\mvnw.cmd test` without the flag to check both skips, then with RUN_DB_TESTS=true and test credentials to execute both tests and their database identity assertions. No manual SQL or database changes were performed. M2 remains untouched.
+The following checklist is retained for reproducibility. The developer reports verification complete; these are expected observations, not captured execution output.
 
-## Next task and M2 boundary
+Use a separate experiment database (durable_jobs_test), following README credential setup. Before startup, note existing rows and V1 checksum. Run `.\mvnw.cmd clean package`, then start with DB_URL selecting that database, DB_USER/DB_PASSWORD set to its test credentials, and `.\mvnw.cmd spring-boot:run`. Expect V2 application and Hibernate validation without changing existing row contents. Database tests remain opt-in; do not treat skipped tests as passing.
 
-Review and commit the M1 implementation/documentation checkpoint if desired. Next, explain and perform the controlled failed-commit check when the developer is ready; no fault has been introduced. Record its observations separately. M2 still requires approved state/schema changes, worker claiming, a fixed local receiver, bounded HTTP outside transactions, and outcome recording. No M2 implementation is included.
+Inspect with SQL:
 
-## Historical implementation and verification notes
+```sql
+SELECT current_database();
+SELECT installed_rank, version, description, checksum, success
+FROM flyway_schema_history ORDER BY installed_rank;
+SELECT pg_get_constraintdef(oid)
+FROM pg_constraint
+WHERE conrelid = 'jobs'::regclass AND conname = 'jobs_status_check';
+SELECT id, status, payload, created_at FROM jobs ORDER BY created_at, id;
+```
 
-The notes below retain earlier evidence and pending states as recorded at the time. The latest status above supersedes their current-status claims.
+Expect the experiment database, successful V1 and V2 history with unchanged V1 checksum, and a status constraint containing all four states. Compare existing rows with the pre-start snapshot. M1 POST should still produce a QUEUED job and GET should still return stored fields.
 
-**Stage** The developer reports having verified the foundation locally and has explicitly approved Milestone 1. Task 2 schema checks were reported successful. Task 3 entity, repository, and persistence integration test are authored with execution pending; durable submission is not implemented or verified.
+No HTTP endpoint invokes execution operations yet. For manual service checks, invoke the Spring-managed JobExecutionService proxy through an IDE/debug harness, outside an enclosing transaction, and inspect rows afterward. In the separate database, arrange queued rows with distinct timestamps and a timestamp tie; compare each claim with `SELECT id, payload FROM jobs WHERE status = 'QUEUED' ORDER BY created_at, id LIMIT 1` immediately beforehand. Expect matching ID/stored JSON and committed RUNNING. With no queued rows, expect empty. Complete separate claimed jobs with SUCCEEDED and FAILED; expect true and the matching stored state. Repeating completion, completing a QUEUED/missing UUID, or attempting to claim an already transitioned candidate must not change that row. Invalid outcomes (QUEUED, RUNNING, null) must throw without an update. A competing transition between selection and update should yield empty on a zero-row claim; this race is not demonstrated by this source review. Commit failures must propagate rather than yield a successful service return. Do not add an execution endpoint or intentional fault as part of this verification slice.
 
-## Present in the checkout
+Stop here for developer review; no next M2 task is authorized by this implementation.
 
-The Java 21 / Spring Boot 4.2.0 application connects to locally installed PostgreSQL through environment-backed settings. Flyway owns migrations and Hibernate validates mappings. `src/main/resources/db/migration/V1__create_jobs.sql` defines the approved jobs table; the developer reports that Flyway applied V1. Detailed API contracts remain pending. The optional startup and repository tests use a separate local test database. Job persistence classes are authored; no job endpoints have been added.
+## M1 complete - developer-reported acceptance, 15 December 2026
 
-## Verification
+M1 durable submission and UUID lookup are implemented and all M1 functional acceptance checks are complete based on the developer's reports. On 14 December, the developer reported the discussed checks working except failed-commit verification. On 15 December, the developer explicitly confirmed that a failed commit returned a generic 500, no 202/Location, and left no persisted job. This closes the remaining functional acceptance check in docs/ROADMAP.md.
 
-The developer reports that the foundation was verified locally. Evidence for each check remains distinct:
+These are developer-reported observations, not agent-executed runtime tests. Individual requests, commands, logs, byte measurements, and automated test pass/skip counts were not supplied. Functional acceptance, automated test execution, and developer understanding remain separate evidence.
 
-- **Build:** On 10 December 2026, `.\mvnw.cmd -B clean test-compile` returned BUILD SUCCESS for the revised application and test sources on Java 21.
-- **Application startup:** The developer reports that the application started during Task 2. The exact command, date, and logs have not been supplied.
-- **PostgreSQL connection:** The developer reports that Flyway applied V1 and SQL showed the approved columns and constraints, with zero jobs, during Task 2. Exact commands, dates, and logs have not been supplied. The separate database startup test has no recorded result.
-- **M1 functional behavior:** Not yet verified. Milestone acceptance checks remain pending.
+## M1 acceptance evidence
 
-Developer ownership checks remain pending, separately from build and runtime verification.
+| Check | Recorded outcome | Evidence |
+|---|---|---|
+| Foundation review and M1 approval | Foundation verified locally; M1 explicitly approved | Earlier developer report |
+| Migration and schema | Flyway applied V1; SQL showed approved columns and constraints | Earlier Task 2 developer report |
+| Build and startup | Working | Developer report, 14 December |
+| Submission | POST returns 202, Location, UUID, QUEUED, payload, and timestamp | Developer report, 14 December |
+| Durable persistence | SQL row matches; GET after restart returns the same persisted fields | Developer report, 14 December |
+| Input validation | Invalid input rejected without insertion; empty/nested objects accepted; exact 65,536/65,537 compact UTF-8 byte boundary checked | Developer report, 14 December; individual measurements not supplied |
+| Lookup | Existing UUID returns 200; missing UUID returns 404 including requested UUID; malformed UUID rejected | Developer report, 14 December and lookup follow-up |
+| Failed commit | Generic 500, no 202/Location, no persisted job | Explicit developer confirmation, 15 December |
 
-**Task 2 build:** The developer reports that the build passed. The exact command, date, and logs have not been supplied. This is separate from the historical build result above.
+## Markdown discrepancy review - 15 December 2026
 
-**Task 3 verification:** Entity mapping, repository, and integration test are authored only. Compilation, application startup with the entity, and execution of the new persistence test are pending. No Maven, application, PostgreSQL, or SQL checks were executed by the agent for this slice. Task 2 observations do not verify Task 3 code.
+Reviewed all seven Markdown files in the checkout, including hidden-file discovery: AGENTS.md, CURRENT.md, README.md, docs/ROADMAP.md, docs/API.md, docs/ARCHITECTURE.md, and docs/decisions/0001-postgresql-as-queue.md. Cross-checked implementation claims against pom.xml, application settings, M1 Java sources, V1, and both test classes. No docs/archive directory was present during this review.
 
-## Approved M1 choices
+| Discrepancy | Resolution |
+|---|---|
+| Active documents still called failed-commit verification and M1 functional acceptance pending | Updated all affected documents using the developer's 15 December confirmation |
+| CURRENT.md mixed historical claims of no endpoints, pending contract choices, and unimplemented approved layers with the completed implementation | Consolidated current status and retained relevant historical evidence below |
+| Historical CURRENT.md instructions still asked to repeat checks already reported complete | Replaced with a single acceptance evidence table |
+| Historical claim that SQL logging was suppressed conflicted with spring.jpa.show-sql=true | Corrected the description: selected logger categories are disabled, but SQL can still print directly |
+| Earlier repository test targeted the development database without opt-in | Previously resolved in source on 14 December; both tests now select durable_jobs_test, require test credentials and RUN_DB_TESTS=true, and assert database identity |
+| Functional results could be confused with automated test results or merge readiness | Kept those evidence categories explicit and separate |
 
-The developer approved M1 and selected a layered package structure, a service interface and implementation, a separate repository package, and simple global exception handling. These are approved design choices, not implemented code.
+Documentation discrepancies identified in this review are resolved. Documentation validation: git diff --check passed with line-ending conversion warnings only; a final search found no stale claims that M1 acceptance or failed-commit verification remains pending. AGENTS.md remains the working agreement and needed no change. This documentation review did not execute Maven, the app, PostgreSQL, Postman, or SQL, and did not modify application code, tests, configuration, or migrations.
 
-Payload size and error response details remain pending.
+## Current implementation
 
-## Approved jobs schema
+POST /api/jobs and GET /api/jobs/{id} use the approved controller/service/DTO/repository/entity structure. JSON objects are validated and compact UTF-8 payloads are limited to 65,536 bytes. JPA generates UUIDs; new jobs use QUEUED and an application timestamp truncated to microseconds. The public create implementation is transactional; the controller builds 202 only after the service proxy returns. Missing-job errors include the requested UUID in canonical lowercase. See docs/API.md and docs/ARCHITECTURE.md.
 
-The authored V1 migration creates `jobs` with:
+V1 defines jobs with id uuid PRIMARY KEY, payload jsonb NOT NULL constrained to a JSON object, status varchar(20) NOT NULL constrained to QUEUED, and created_at timestamptz NOT NULL. There are no database defaults, execution/retry fields, seed rows, extensions, or indexes beyond the primary key. The entity preserves GenerationType.UUID and name-based VARCHAR status mapping. JobRepository extends JpaRepository<Job, UUID>; the service maps the entity returned by save.
 
-- `id uuid PRIMARY KEY`, generated by Hibernate in the application using `GenerationType.UUID`, with no database default.
-- `payload jsonb NOT NULL`, constrained by `jobs_payload_object_check` to `jsonb_typeof(payload) = 'object'`.
-- `status varchar(20) NOT NULL`, constrained by `jobs_status_check` to `status IN ('QUEUED')`.
-- `created_at timestamptz NOT NULL`, generated by the application.
+Application settings bind to 127.0.0.1:8080. The .env import is commented out; configure DB_PASSWORD and any DB_URL/DB_USER overrides in the launching environment or IDE. Hibernate/database logger categories are disabled, but spring.jpa.show-sql=true can print SQL directly. No payload bind-value logging was verified by this review.
 
-There are no defaults, indexes beyond the primary key, execution or retry fields, extensions, or seed rows. V1 is unchanged. `JobStatus` contains only `QUEUED`; the authored entity maps it with `EnumType.STRING` and Hibernate's VARCHAR JDBC type to the varchar column, without a PostgreSQL enum type.
+Both database tests require RUN_DB_TESTS=true, explicitly select jdbc:postgresql://localhost:5432/durable_jobs_test, require TEST_DB_USER/TEST_DB_PASSWORD without development-credential fallbacks, and assert current_database() is durable_jobs_test. Flyway uses the test datasource. The repository test saves and flushes, clears the persistence context, reloads the generated UUID, checks fields/JSON and native database values, then rolls back test data. Flyway migrations are not rolled back. Main application settings still default to durable_jobs, subject to DB_URL overrides. These test-configuration findings are based on source inspection.
 
-## Task 3 persistence mapping and test
+## Retained verification history and evidence limits
 
-`job/entity/Job.java` maps the Hibernate-generated UUID using `@GeneratedValue(strategy = GenerationType.UUID)`, JSON payload text using Hibernate's JSON JDBC mapping to `jsonb`, status to `varchar(20)`, and `Instant createdAt` to `created_at` / `timestamptz`, matching V1 nullability. It has a protected JPA constructor, getters, and a public constructor accepting only payload and Instant that initializes status to `QUEUED`. There is no manual UUID assignment, public setter, or lifecycle callback. `job/repository/JobRepository.java` extends `JpaRepository<Job, UUID>` without custom queries.
+- On 10 December, .\mvnw.cmd -B clean test-compile returned BUILD SUCCESS for the sources at that time on Java 21. This does not establish a current automated test result.
+- Earlier Task 2 reports confirmed build/startup, V1 application, approved schema constraints, and initially zero jobs. Exact commands, dates, and logs were not supplied.
+- On 14 December, the agent aligned the repository test with the separate-database opt-in convention, added identity assertions to both tests, and updated README instructions. No production code or database was changed in that fix.
+- That slice's git diff --check passed with a line-ending warning. The agent's .\mvnw.cmd -B test attempt failed before compilation with `Cannot index into a null array` and `Cannot start maven from wrapper`. No standalone mvn was on PATH; Java reported 21.0.10. Test environment variables were unset. No tests executed in that attempt.
+- Latest automated compilation, two-test pass/skip counts, and runtime execution of the corrected test-database identity assertions remain unrecorded. The developer's functional acceptance report does not establish those results.
 
-`JobRepositoryIntegrationTests` follows the existing `RUN_DB_TESTS=true` opt-in convention and explicitly targets `jdbc:postgresql://localhost:5432/durable_jobs_test` using `TEST_DB_USER` and `TEST_DB_PASSWORD`, with no normal-database fallback. A rollback transaction saves and flushes a job with a nested JSON object and fixed microsecond-precision Instant, captures the generated UUID from the returned entity, asserts it is non-null, clears the persistence context, and reloads using that ID. Assertions verify that the generated ID survives reload, the other fields match, JSON content is equivalent using the existing Jackson 3 library, and a native query confirms JSON object storage and `QUEUED` status. Test data rolls back; Flyway schema migrations are not rolled back by the test transaction. Execution remains pending.
+For a separate automated-test record, the developer can run .\mvnw.cmd test with RUN_DB_TESTS unset (expect both database tests skipped), then with RUN_DB_TESTS=true and test credentials (expect both tests passing against durable_jobs_test). Record actual outcomes; skipped tests are not passing tests.
 
-When the service is added, it must build the response from the entity returned by `repository.save(...)`, including its generated ID. No service is implemented in this slice.
+## Learning evidence and next milestone
 
-## Next small task
+M1 functional acceptance is complete. Merge readiness under AGENTS.md is not yet established: evidence of the developer explaining the flow/key classes, identifying three failures, understanding the tests, making a small modification, and debugging an opt-in deliberately introduced fault in isolation is not fully recorded. The earlier UUID mapping modification is recorded; the remaining learning evidence must not be inferred from passing functional checks. The confirmed failed-commit result alone does not establish the separate isolated-debugging exercise. No intentional fault was introduced during this review.
 
-Await developer review and locally run Task 3 compilation and opt-in persistence checks against the separate test database. Record the commands and observations when supplied. Before implementing submission and lookup, settle the remaining payload size, response, and validation details. M1 functional acceptance remains pending.
-
-## Task 4 — M1 submission and lookup implemented
-
-This section supersedes earlier statements that endpoints and contract choices are pending; earlier verification evidence above is retained. Added the approved controller, service interface/implementation, DTOs, and common exception classes. POST validates an object payload and compact UTF-8 size of at most 65,536 bytes, uses the existing generated UUID and QUEUED constructor, and creates an application Instant truncated to microseconds. Mapping uses Jackson 3 explicitly and the entity returned by save. The transactional service proxy must return successfully before the controller builds 202 and Location. GET retrieves by UUID. Safe numeric-status/message responses cover 400, 404, and generic 500. Listener settings now specify 127.0.0.1:8080; SQL and database exception logging are suppressed to avoid payload/database-detail disclosure.
-
-The developer's GenerationType.UUID change, name-based VARCHAR status mapping, applied V1 migration, and existing tests are unchanged. Historical V1 and build observations above remain evidence only for the checks reported. No new Java mapping execution result was supplied in this task; the authored mapping and earlier pending checks are retained without promoting them to verified results.
-
-Historical Task 4 observation, superseded by the 14 December test configuration fix: at that time, JobRepositoryIntegrationTests lacked the RUN_DB_TESTS guard and selected durable_jobs using DB_USER/DB_PASSWORD. That configuration has since been corrected. Both database tests now require RUN_DB_TESTS=true, explicitly select durable_jobs_test with TEST_DB_USER/TEST_DB_PASSWORD, and assert the connected database name. Flyway uses the test datasource; repository data rolls back, while migrations do not. With the flag unset, both tests are expected to skip. Runtime pass/skip counts remain unverified because the Maven wrapper failed before compilation; see the current verification record above.
-
-### Pending developer verification
-
-- Review diff and new files; run `.\mvnw.cmd clean package` and `.\mvnw.cmd spring-boot:run`. Expect BUILD SUCCESS and listener on 127.0.0.1:8080. Record any skipped tests as skipped.
-- POST the documented order.created object. Expect 202, Location, UUID, QUEUED, payload, and timestamp. Save the response; query `SELECT id, status, payload, created_at FROM jobs WHERE id = '<returned UUID>'::uuid;` in the same database and expect one row.
-- Stop with Ctrl+C, restart, and GET Location. Expect 200 with the same UUID, status, JSON content, and timestamp.
-- With no other writers, compare `SELECT count(*) FROM jobs;` before and after POSTing `{"payload":null}`. Expect 400 and no count change.
-- Generate `[guid]::NewGuid().ToString()` and GET that unknown UUID. Expect 404. Malformed JSON/UUID, scalar/array/missing payload rejection, and empty/nested object acceptance also await checks.
-- Exact 65,536-byte acceptance / 65,537-byte rejection and failed-commit verification remain pending. Successful submission and SQL lookup do not verify the failed-commit path.
-
-No Maven, application, Postman, or SQL execution was performed by the agent. No new tests or fixtures were added. Developer-understanding evidence (flow/key classes, three failures, test understanding, small modification, and opt-in isolated fault debugging) remains separate and pending. Merge readiness remains pending.
-
-### Review and M2 handoff
-
-Stop for developer review of Task 4. M1 now provides submission and persisted UUID lookup in source, subject to the pending checks above. M2 still needs approved schema/state changes, worker claiming, a fixed local webhook receiver, bounded HTTP timeouts outside transactions, and outcome recording. No worker, delivery, retries, or concurrency guarantees were implemented here.
-
-## M1 lookup message follow-up
-
-Lookup now passes the requested UUID to JobNotFoundException, which constructs `Job not found: <UUID>`. The dedicated 404 handler returns that message in the existing numeric-status/message body. UUID text is canonical lowercase. Other responses are unchanged; API documentation reflects the change.
-
-Developer verification Done: build and start the app, GET an unknown valid UUID (404 containing that ID), an existing UUID (200), and a malformed UUID (existing generic 400). No Maven or runtime checks were run by the agent. 
+The developer can inspect the documentation diff and decide on commits. M2 Tasks 1-2 are implemented and verified based on the developer's report above. Worker coordination, a fixed local receiver, bounded HTTP outside transactions, and delivery verification remain outside this slice. No delivery, retry, concurrency, or exactly-once guarantees are established by M1 or this persistence slice's general verification report.

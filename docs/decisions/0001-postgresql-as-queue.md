@@ -10,6 +10,6 @@
 
 **Consequences** Submission has one commit boundary. Polling, scheduling, and claim contention become database concerns. Evaluate concurrency behavior against real PostgreSQL when implementing M4.
 
-**Verification** The developer reports successful M1 submission, SQL lookup, and retrieval across restart on 14 December 2026. Controlled failed-commit verification remains pending. A reproducible two-worker race remains planned for M4. See CURRENT.md for evidence limitations.
+**Verification** The developer reported successful M1 submission, SQL lookup, and retrieval across restart on 14 December 2026, then confirmed failed-commit verification on 15 December: generic 500, no 202/Location, and no persisted job. M1 functional acceptance is complete based on these reports. A reproducible two-worker race remains planned for M4. See [CURRENT.md](../../CURRENT.md) for evidence limitations and separate automated-test and learning records.
 
 Use these same six headings for future numbered decision records. Mark unsettled decisions Proposed and link superseded decisions to their replacements.
