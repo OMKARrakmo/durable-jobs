@@ -1,4 +1,4 @@
-package com.omkar.durablejobs.job.service;
+package com.omkar.durablejobs.job.dto;
 
 import java.util.UUID;
 

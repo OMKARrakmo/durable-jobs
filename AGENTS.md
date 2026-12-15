@@ -16,6 +16,20 @@ Use Java 21, Spring Boot, Spring Data JPA, PostgreSQL, and Flyway. Keep credenti
 
 Use versioned Flyway migrations for approved schema changes. Hibernate validates mappings. Keep database transactions short, commit before acknowledging submission, and perform external HTTP outside transactions. Document claim and retry guarantees only after testing them against PostgreSQL. Use a separate database for experiments and integration tests.
 
+## Keep implementation simple
+
+Prefer the simplest implementation that correctly satisfies the current milestone. Do not introduce defensive programming, abstractions, lifecycle management, concurrency mechanisms, or additional classes unless they solve a concrete requirement.
+
+Before adding complexity, explain:
+
+1. What problem it solves.
+2. Whether it is necessary for the current milestone.
+3. What simpler alternative exists.
+
+Prioritize readable, maintainable, idiomatic Java and Spring Boot code that the developer can understand and explain in an interview. Avoid speculative future-proofing and unnecessarily clever or compact code. Use common Java features when they improve readability. Preserve existing behavior when improving code. Keep explanations and status updates concise.
+
 ## Review and learning
+
+Keep testing minimal and proportional to the current task. Check the necessary success path and relevant failure cases with the smallest useful set of steps. Do not turn routine verification into an exhaustive checklist or repeat passing checks without a concrete reason. Add checks only when milestone acceptance, a changed behavior, or an observed failure requires them. Keep developer-reported results separate from agent-executed checks.
 
 After a slice, explain the flow and changed files, supply verification steps and failure cases, and record limitations. Before marking a feature ready to merge, retain evidence that the developer explained the flow and key classes, identified three failures, understood its tests, made a small modification, and debugged a deliberately introduced fault in an isolated branch or worktree. Keep intentional faults opt-in. Ask one question at a time during requested tutoring. Treat tests and developer understanding as separate evidence.

@@ -1,8 +1,64 @@
 # Current state
 
-## M2 combined Tasks 1-2 complete - developer-reported verification, 15 December 2026
+## M2 Task 3 complete - developer-reported smoke checks, 15 December 2026
 
-The developer reports: "done verified everything good job" for this slice. Record Tasks 1-2 as implemented and successfully verified by the developer. Individual commands, SQL results, logs, and automated test pass/skip counts were not supplied, so no particular automated result or reproducible concurrency guarantee is inferred. M2 as a whole remains incomplete; worker coordination and webhook delivery are outside this slice. Await the developer's next instruction.
+The developer reports compilation and all three agreed minimal delivery checks passed: `.\mvnw.cmd -DskipTests compile` succeeded; receiver 204 returned true; receiver 500 returned false; and a 3-second receiver delay returned false around the configured 2-second deadline. These are developer-reported results; raw output and exact timings were not supplied. The scratch constructs properties directly, so Spring property binding is not separately demonstrated by these checks. No automated test pass result is inferred from compilation with tests skipped. This completes the agreed Task 3 smoke verification; Task 4 remains unimplemented and requires the next instruction.
+
+Tasks 1–2: The developer reports Flyway V2 applied in PostgreSQL and preserved an existing QUEUED row. Runtime verification of Java claim and completion is pending Task 4.
+
+This handoff supersedes the earlier interpretation of "verified everything" as covering Java execution operations. No runtime claim/completion result is established by the migration observation.
+
+Added webhook/WebhookProperties as immutable constructor-bound configuration and registered it with EnableConfigurationProperties on DurableJobsApplication. application.properties defaults to http://127.0.0.1:8081/webhook, a 1s connect timeout, and a 2s read timeout. Missing/invalid HTTP URL or nonpositive timeouts fail construction. These are operator settings; each delivery uses the one configured URL.
+
+WebhookClient is a constructor-injected singleton component that builds one reusable Java 21 HttpClient, disables redirects, posts the stored JSON unchanged as UTF-8 with Content-Type application/json, and discards response bodies. deliver returns true only for a completed 2xx response; other statuses, connection/I/O failures, and timeouts return false. The read timeout is a deadline for the full exchange, including connection time and discarded response-body consumption, rather than an idle interval between bytes. The separate connect timeout applies when opening a connection. Timeout/interruption cancels the pending exchange; interruption restores the interrupt flag. There is no client logging of payloads, response bodies, or exceptions.
+
+Simplicity follow-up: added the developer's milestone-focused simplicity guidance to AGENTS.md. Removed WebhookClient's AutoCloseable implementation, close method, and PreDestroy hook; no current caller requires explicit lifecycle control. Combined identical timeout/execution-failure handling. Retained the future-based bounded wait and cancellation because Java 21 request timeout alone does not cover a stalled response body. Delivery behavior and configured limits are unchanged; the scratch example below no longer uses try-with-resources. The developer subsequently reported the minimal checks above passed. AGENTS.md now also requires minimal, proportional verification that still covers necessary behavior.
+
+The client has no repository dependency, transaction annotation, retry loop, scheduler wiring, or debug endpoint. Task 4 must coordinate claim commit, HTTP outside a transaction, and completion. M1 API, execution service, migrations, pom.xml, and tests are unchanged by Task 3. No test was added or modified.
+
+Agent verification: source/diff review and git diff --check only (passed with line-ending conversion warnings). No Maven, receiver, HTTP request, app, or database check was executed by the agent. Developer compilation and delivery results are recorded above. Stop after Task 3; do not proceed to Task 4 without the developer's instruction.
+
+### Task 3 manual invocation without repository files
+
+Run `.\mvnw.cmd -DskipTests compile` yourself. In IntelliJ, create a Java scratch file (stored outside the repository) and select the durable-jobs module classpath. With a local receiver listening on 127.0.0.1:8081/webhook, run:
+
+```java
+import com.omkar.durablejobs.webhook.WebhookClient;
+import com.omkar.durablejobs.webhook.WebhookProperties;
+import java.net.URI;
+import java.time.Duration;
+
+class Scratch {
+    public static void main(String[] args) {
+        var properties = new WebhookProperties(
+                URI.create("http://127.0.0.1:8081/webhook"),
+                Duration.ofSeconds(1), Duration.ofSeconds(2));
+        var client = new WebhookClient(properties);
+        System.out.println(client.deliver("{\"event\":\"manual.check\"}"));
+    }
+}
+```
+
+If a receiver is needed, open `jshell --add-modules jdk.httpserver` in another terminal and paste this in-memory receiver. It logs only safe request metadata, never payload contents:
+
+```java
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 8081), 0);
+server.createContext("/webhook", exchange -> {
+    var bytes = exchange.getRequestBody().readAllBytes();
+    System.out.println("Content-Type=" + exchange.getRequestHeaders().getFirst("Content-Type") + ", bytes=" + bytes.length);
+    exchange.sendResponseHeaders(204, -1);
+    exchange.close();
+});
+server.start();
+```
+
+The agreed minimum is compilation plus three scratch/receiver checks: 204 returns true, 500 returns false, and a 3-second delay returns false around 2 seconds. To vary this basic receiver, remove its context and register a handler returning 500 or sleeping 3 seconds before returning 204; the controllable JShell receiver supplied in chat used status and delayMs variables for this. The developer reports all three checks passed. The earlier extended checklist is no longer required for this slice. Redirect behavior, connection-timeout timing, and stalled-body handling were not separately reported as exercised. A timeout does not prove that the receiver performed no action. Task 4 will verify the integrated claim, delivery, and completion flow.
+
+## M2 combined Tasks 1-2 implemented - Java runtime verification pending Task 4
+
+Earlier the developer reported "done verified everything good job" for this slice. The Task 3 handoff above narrows that evidence to Flyway V2 application and preservation of an existing QUEUED row. Java claim/completion runtime verification remains pending Task 4. M2 as a whole remains incomplete.
 
 Developer style preference (supersedes the earlier restriction): use normal, idiomatic Java and Spring Boot. Use lambdas, Optional, streams, method references, and concise expressions when they improve readability; avoid clever or overly compact code. Preserve behavior and functionality during readability changes. Do not simplify Java practices solely for learning; the developer will request explanations as needed. There is no M4 restriction on concise syntax. JobExecutionService.claimNext retains its readable explicit flow and QueuedJobView projection; complete directly returns whether the guarded update affected one row. The developer's explicit null-ID check and repository query edits remain intact. This readability update changes no intended behavior; diff checking passed. The latest developer verification report is recorded above.
 
@@ -14,11 +70,11 @@ The concrete, constructor-injected JobExecutionService has two public transactio
 
 Transactions use Spring's default REQUIRED propagation. Call the injected Spring proxy: without an enclosing transaction it commits before returning to the caller; with an enclosing transaction commit waits for the outer boundary. Commit errors propagate. There is no worker, scheduler, HTTP call, retry, lease recovery, or new API entry point in this slice. A lost candidate race can return empty while other queued jobs exist. No reproducible PostgreSQL concurrency evidence was supplied with the developer's successful slice verification report.
 
-Verification performed by the agent: source/diff review only; git diff --check passed with line-ending conversion warnings. No Maven, application startup, SQL, or database execution was performed by the agent. No test was added or modified, as explicitly requested. Existing tests do not cover the new claim/completion behavior. The developer subsequently reported all slice verification successful; detailed outputs remain unrecorded. M1 API code, Job entity, UUID generation, V1, and test sources are unchanged in this slice. Earlier staged documentation changes were preserved without staging or committing these edits.
+Verification performed by the agent: source/diff review only; git diff --check passed with line-ending conversion warnings. No Maven, application startup, SQL, or database execution was performed by the agent. No test was added or modified, as explicitly requested. Existing tests do not cover the new claim/completion behavior. The latest developer handoff confirms migration application and row preservation; Java runtime checks remain pending Task 4. M1 API code, Job entity, UUID generation, V1, and test sources are unchanged in Tasks 1-2. Earlier staged documentation changes were preserved without staging or committing these edits.
 
 ### Developer verification for this slice
 
-The following checklist is retained for reproducibility. The developer reports verification complete; these are expected observations, not captured execution output.
+The following checklist is retained for reproducibility. Only migration application and existing QUEUED row preservation are developer-reported observations; Java runtime checks remain pending Task 4. The checklist describes expected observations, not captured execution output.
 
 Use a separate experiment database (durable_jobs_test), following README credential setup. Before startup, note existing rows and V1 checksum. Run `.\mvnw.cmd clean package`, then start with DB_URL selecting that database, DB_USER/DB_PASSWORD set to its test credentials, and `.\mvnw.cmd spring-boot:run`. Expect V2 application and Hibernate validation without changing existing row contents. Database tests remain opt-in; do not treat skipped tests as passing.
 
@@ -98,4 +154,4 @@ For a separate automated-test record, the developer can run .\mvnw.cmd test with
 
 M1 functional acceptance is complete. Merge readiness under AGENTS.md is not yet established: evidence of the developer explaining the flow/key classes, identifying three failures, understanding the tests, making a small modification, and debugging an opt-in deliberately introduced fault in isolation is not fully recorded. The earlier UUID mapping modification is recorded; the remaining learning evidence must not be inferred from passing functional checks. The confirmed failed-commit result alone does not establish the separate isolated-debugging exercise. No intentional fault was introduced during this review.
 
-The developer can inspect the documentation diff and decide on commits. M2 Tasks 1-2 are implemented and verified based on the developer's report above. Worker coordination, a fixed local receiver, bounded HTTP outside transactions, and delivery verification remain outside this slice. No delivery, retry, concurrency, or exactly-once guarantees are established by M1 or this persistence slice's general verification report.
+The developer can inspect the documentation diff and decide on commits. M2 Tasks 1-2 are implemented with migration application and row preservation reported; Java claim/completion runtime checks await Task 4. Task 3 outbound delivery has passed the agreed minimal checks based on the developer's report. Worker coordination and end-to-end delivery verification remain Task 4. No retry, concurrency, or exactly-once guarantees are established by these M2 smoke checks.
