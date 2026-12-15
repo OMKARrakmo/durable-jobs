@@ -18,10 +18,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 
+@EnabledIfEnvironmentVariable(named = "RUN_DB_TESTS", matches = "true")
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:postgresql://localhost:5432/durable_jobs",
-        "spring.datasource.username=${DB_USER}",
-        "spring.datasource.password=${DB_PASSWORD}"
+        "spring.datasource.url=jdbc:postgresql://localhost:5432/durable_jobs_test",
+        "spring.datasource.username=${TEST_DB_USER}",
+        "spring.datasource.password=${TEST_DB_PASSWORD}"
 })
 @Transactional
 @Rollback
@@ -35,6 +36,8 @@ class JobRepositoryIntegrationTests {
 
     @Test
     void persistsAndReloadsJobWithJsonObject() throws Exception {
+        assertEquals("durable_jobs_test",
+                entityManager.createNativeQuery("SELECT current_database()", String.class).getSingleResult());
         Instant createdAt = Instant.parse("2026-12-10T12:34:56.123456Z");
         String payload = """
                 {"event":"created","details":{"count":2,"enabled":true,"tags":["a","b"]}}

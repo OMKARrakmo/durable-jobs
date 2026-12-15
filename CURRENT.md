@@ -16,7 +16,13 @@ The approved controller/service/DTO/repository/entity structure provides POST /a
 
 Application settings bind to 127.0.0.1:8080. The .env import is currently commented out, so configure DB_PASSWORD and any DB_URL/DB_USER overrides in the launching environment or IDE. Hibernate/database logger categories are disabled, but spring.jpa.show-sql is currently true and can print SQL directly. These settings were inspected, not changed in this documentation update.
 
-JobRepositoryIntegrationTests currently targets durable_jobs with DB_USER/DB_PASSWORD and has no opt-in guard; its test transaction rolls back, but Flyway migrations do not. DurableJobsApplicationTests is separately guarded by RUN_DB_TESTS=true and targets durable_jobs_test. No actual test skip/pass counts were supplied. Future fault experiments must use a separate database and an isolated branch/worktree.
+Both JobRepositoryIntegrationTests and DurableJobsApplicationTests now require RUN_DB_TESTS=true and explicitly target durable_jobs_test using required TEST_DB_USER/TEST_DB_PASSWORD placeholders without development-credential fallbacks. Each asserts SELECT current_database() returns durable_jobs_test. Flyway has no separate connection configured and uses the selected test datasource; test transaction rollback does not undo migrations. Main application properties are unchanged and default to durable_jobs, subject to DB_URL overrides. These are source-inspection findings, not verified runtime connections.
+
+### Test database configuration fix - 14 December 2026
+
+The test configuration discrepancy is resolved in source. Previously, the repository test's inline SpringBootTest properties explicitly selected durable_jobs and DB_USER/DB_PASSWORD, with no opt-in annotation. Aligned those properties and its guard with the startup test. Added database identity assertions to both tests and updated README test instructions. No production code, mappings, repository implementation, migrations, or databases were modified. Runtime verification remains pending as recorded below.
+
+Agent verification: git diff --check passed (only a line-ending conversion warning). Attempted `.\mvnw.cmd -B test`; the wrapper failed before compilation with `Cannot index into a null array` and `Cannot start maven from wrapper`. No standalone mvn is available on PATH; Java reports version 21.0.10. TEST_DB_USER, TEST_DB_PASSWORD, and RUN_DB_TESTS are unset in this session. No tests executed; compilation, skip counts, live database identity, and Flyway execution remain pending. Developer can run `.\mvnw.cmd test` without the flag to check both skips, then with RUN_DB_TESTS=true and test credentials to execute both tests and their database identity assertions. No manual SQL or database changes were performed. M2 remains untouched.
 
 ## Next task and M2 boundary
 
@@ -82,7 +88,7 @@ This section supersedes earlier statements that endpoints and contract choices a
 
 The developer's GenerationType.UUID change, name-based VARCHAR status mapping, applied V1 migration, and existing tests are unchanged. Historical V1 and build observations above remain evidence only for the checks reported. No new Java mapping execution result was supplied in this task; the authored mapping and earlier pending checks are retained without promoting them to verified results.
 
-Source inspection found a discrepancy with the earlier test description: the current JobRepositoryIntegrationTests has no RUN_DB_TESTS guard and targets durable_jobs using DB_USER/DB_PASSWORD. It was preserved as requested. It uses a rollback transaction but is not isolated to the separate test database. DurableJobsApplicationTests remains opt-in and targets durable_jobs_test. Without RUN_DB_TESTS=true, that startup test is expected to be skipped; no actual skip or pass result is claimed here.
+Historical Task 4 observation, superseded by the 14 December test configuration fix: at that time, JobRepositoryIntegrationTests lacked the RUN_DB_TESTS guard and selected durable_jobs using DB_USER/DB_PASSWORD. That configuration has since been corrected. Both database tests now require RUN_DB_TESTS=true, explicitly select durable_jobs_test with TEST_DB_USER/TEST_DB_PASSWORD, and assert the connected database name. Flyway uses the test datasource; repository data rolls back, while migrations do not. With the flag unset, both tests are expected to skip. Runtime pass/skip counts remain unverified because the Maven wrapper failed before compilation; see the current verification record above.
 
 ### Pending developer verification
 
