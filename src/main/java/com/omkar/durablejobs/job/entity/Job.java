@@ -35,6 +35,12 @@ public class Job {
     @Column(name = "created_at", nullable = false, columnDefinition = "timestamptz")
     private Instant createdAt;
 
+    @Column(name = "next_attempt_at", columnDefinition = "timestamptz")
+    private Instant nextAttemptAt;
+
+    @Column(name = "max_attempts")
+    private Integer maxAttempts;
+
     protected Job() {
     }
 
@@ -58,5 +64,13 @@ public class Job {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getNextAttemptAt() {
+        return nextAttemptAt;
+    }
+
+    public Integer getMaxAttempts() {
+        return maxAttempts;
     }
 }
