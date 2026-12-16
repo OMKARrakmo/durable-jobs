@@ -2,7 +2,7 @@
 
 ## Foundation and ownership
 
-One Java 21 / Spring Boot process connects to PostgreSQL. Flyway owns versioned migrations; Hibernate validates mappings. Applied migrations stay intact. [README](../README.md) owns setup, shipped settings, and database-test instructions; [CURRENT.md](../CURRENT.md) owns observed evidence and open checks.
+One Java 21 / Spring Boot process connects to PostgreSQL. Flyway owns versioned migrations; Hibernate validates mappings. Applied migrations stay intact. [README](../README.md) owns setup, shipped settings, and database-test instructions; [CURRENT.md](../CURRENT.md) summarizes verified outcomes.
 
 Under com.omkar.durablejobs, job/controller and job/dto own HTTP records and responses. job/service/impl/JobServiceImpl validates and maps submissions. job/entity and job/repository own persistence; job/service/JobExecutionService owns execution transactions. worker/JobWorker coordinates delivery; webhook/WebhookClient and WebhookProperties own outbound HTTP and bound settings. common/exception owns safe API errors. Dependencies use constructor injection.
 

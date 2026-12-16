@@ -1,6 +1,6 @@
 # Durable Jobs
 
-A Java 21 / Spring Boot project for durable webhook delivery. M2 ships submission, lookup, and an opt-in single scheduled worker. See [CURRENT.md](CURRENT.md) for milestone closeout, developer-reported results, and open evidence.
+A Java 21 / Spring Boot project for durable webhook delivery. M2 ships submission, lookup, and an opt-in single scheduled worker. See [CURRENT.md](CURRENT.md) for verified outcomes, operational limits, and the next decision.
 
 ## Run locally
 
@@ -12,9 +12,9 @@ CREATE ROLE durable_jobs_local LOGIN;
 CREATE DATABASE durable_jobs OWNER durable_jobs_local;
 ```
 
-Set DB_PASSWORD and any DB_URL/DB_USER overrides in the launching environment or IntelliJ run configuration. The [.env.example](.env.example) selects the role above. The .env import in application.properties is commented out, so creating .env alone does not configure the app.
+In the launching environment or IntelliJ run configuration, set `DB_USER=durable_jobs_local` and set `DB_PASSWORD` to the password you chose for that role. Set `DB_URL` if your database address differs from the default below. The [.env.example](.env.example) selects the role above. The .env import in application.properties is commented out, so creating .env alone does not configure the app.
 
-From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile`, then `.\mvnw.cmd spring-boot:run`. Compilation with tests skipped does not verify tests. The listener and webhook receiver are separate processes; start a local receiver before enabling the worker. Submit and retrieve jobs using the [API](docs/API.md).
+From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile`, then `.\mvnw.cmd spring-boot:run`. Look for `BUILD SUCCESS` after compilation and a startup log reporting port 8080 when the app starts. The listener and webhook receiver are separate processes; start a local receiver before enabling the worker. Submit and retrieve jobs using the [API](docs/API.md).
 
 The worker is disabled by default. Set `$env:DURABLE_JOBS_WORKER_ENABLED = 'true'` in the launching terminal, or run:
 
@@ -46,7 +46,7 @@ The read-timeout setting bounds the full exchange, including connection time and
 
 Use a separate database named durable_jobs_test on localhost:5432. Both existing tests require TEST_DB_USER/TEST_DB_PASSWORD and `RUN_DB_TESTS=true`, explicitly select that database, and assert its identity. They have no development-credential fallback.
 
-Run `.\mvnw.cmd test` with the flag unset to skip both database tests, or set the flag and test credentials to execute the two tests. They cover application context/database identity and repository persistence. The repository test rolls back its data; Flyway migrations are not rolled back. Expected behavior is not a recorded passing result; evidence is kept in [CURRENT.md](CURRENT.md).
+Run `.\mvnw.cmd test` with the flag unset to skip both database tests, or set the flag and test credentials to execute the two tests. They cover application context/database identity and repository persistence. The repository test rolls back its data; Flyway migrations are not rolled back.
 
 ## Documentation
 
