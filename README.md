@@ -1,13 +1,10 @@
 # Durable Jobs
 
-A Spring Boot learning project for durable webhook delivery. The goal is to submit a job, follow its state across restarts, and explain how retries and competing workers behave. M1 submission and lookup are implemented, with all M1 functional acceptance checks complete based on developer reports, including failed-commit verification confirmed on 15 December 2026. Automated test results and learning evidence are tracked separately. [Current state and next task](CURRENT.md)
+A Java 21 / Spring Boot project for durable webhook delivery. M2 ships submission, lookup, and an opt-in single scheduled worker. See [CURRENT.md](CURRENT.md) for milestone closeout, developer-reported results, and open evidence.
 
 ## Run locally
 
-Open pom.xml in IntelliJ as a Maven project and select JDK 21. Run the following from the project root in PowerShell.
-
-1. Review the test database requirements below before building with `.\mvnw.cmd clean package`. This produces a JAR under target/. Database tests are opt-in.
-2. Start your locally installed PostgreSQL server. In psql as a PostgreSQL administrator, run the following once. The password prompt keeps the role password out of SQL history.
+Open pom.xml in IntelliJ as a Maven project with JDK 21. Use locally installed PostgreSQL. In psql as an administrator, create the development database/role once:
 
 ```sql
 CREATE ROLE durable_jobs_local LOGIN;
@@ -15,20 +12,48 @@ CREATE ROLE durable_jobs_local LOGIN;
 CREATE DATABASE durable_jobs OWNER durable_jobs_local;
 ```
 
-3. Set DB_PASSWORD in the launching environment or IDE, and configure DB_URL and DB_USER for your local database/role. The .env import in application.properties is currently commented out, so creating .env alone does not configure the app.
-4. Run `.\mvnw.cmd spring-boot:run`. The HTTP listener binds to 127.0.0.1:8080. See [API contract](docs/API.md) for POST submission and GET lookup.
+Set DB_PASSWORD and any DB_URL/DB_USER overrides in the launching environment or IntelliJ run configuration. The [.env.example](.env.example) selects the role above. The .env import in application.properties is commented out, so creating .env alone does not configure the app.
 
-### Database tests
+From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile`, then `.\mvnw.cmd spring-boot:run`. Compilation with tests skipped does not verify tests. The listener and webhook receiver are separate processes; start a local receiver before enabling the worker. Submit and retrieve jobs using the [API](docs/API.md).
 
-Use a separate database named durable_jobs_test on localhost:5432 owned by a local test role. In your terminal environment, set TEST_DB_USER and TEST_DB_PASSWORD to that role's credentials. Set `$env:RUN_DB_TESTS = 'true'`, then run `.\mvnw.cmd test`. Expect two passing tests: application context and repository persistence. With the flag unset both tests are skipped.
+The worker is disabled by default. Set `$env:DURABLE_JOBS_WORKER_ENABLED = 'true'` in the launching terminal, or run:
 
-Both database tests explicitly select durable_jobs_test and require TEST_DB_USER and TEST_DB_PASSWORD, with no fallback to DB_URL, DB_USER, or DB_PASSWORD. Flyway uses the test datasource. Each test asserts PostgreSQL's current_database() is durable_jobs_test. The repository test rolls back test data; Flyway migrations are not rolled back. Skipped tests are not passing tests. Normal application configuration still defaults to durable_jobs (subject to DB_URL overrides).
+```powershell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--durable-jobs.worker.enabled=true"
+```
 
-## Repository map
+The worker begins polling on startup when enabled. Remove the environment override or set it to false before restarting if you want submitted jobs to remain queued.
 
-- [CURRENT.md](CURRENT.md) records verified work and the next small task.
-- [AGENTS.md](AGENTS.md) defines the IntelliJ and Codex CLI working agreement.
-- [Roadmap](docs/ROADMAP.md) defines four v1 milestones and their acceptance checks.
-- [Architecture](docs/ARCHITECTURE.md) describes package ownership, transaction boundaries, and limitations.
-- [API contract](docs/API.md) describes the implemented HTTP surface, validation limits, and error responses.
-- [Architecture decisions](docs/decisions/0001-postgresql-as-queue.md) record choices and trade-offs. Older material in docs/archive is historical.
+## Shipped settings
+
+These values are from [application.properties](src/main/resources/application.properties); environment/command-line overrides may change them.
+
+| Setting | Shipped value |
+|---|---|
+| HTTP listener | 127.0.0.1:8080 |
+| DB_URL fallback | jdbc:postgresql://localhost:5432/durable_jobs |
+| DB_USER fallback | postgres |
+| DB_PASSWORD | Required; no default |
+| durable-jobs.webhook.receiver-url | http://127.0.0.1:8081/webhook |
+| durable-jobs.webhook.connect-timeout | 3s |
+| durable-jobs.webhook.read-timeout | 6s |
+| durable-jobs.worker.enabled | false |
+| durable-jobs.worker.poll-delay | 2s fixed delay after each poll finishes |
+
+The read-timeout setting bounds the full exchange, including connection time and response-body consumption. Flyway is enabled; Hibernate validates mappings and open-in-view is disabled. SQL printing and formatting are enabled even though the Hibernate/JPA/transaction/PostgreSQL logger categories are OFF; this is not a claim that all SQL output is suppressed.
+
+## Database tests
+
+Use a separate database named durable_jobs_test on localhost:5432. Both existing tests require TEST_DB_USER/TEST_DB_PASSWORD and `RUN_DB_TESTS=true`, explicitly select that database, and assert its identity. They have no development-credential fallback.
+
+Run `.\mvnw.cmd test` with the flag unset to skip both database tests, or set the flag and test credentials to execute the two tests. They cover application context/database identity and repository persistence. The repository test rolls back its data; Flyway migrations are not rolled back. Expected behavior is not a recorded passing result; evidence is kept in [CURRENT.md](CURRENT.md).
+
+## Documentation
+
+- [Working agreement](AGENTS.md)
+- [API](docs/API.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Storage decision](docs/decisions/0001-postgresql-as-queue.md)
+- [M2 transaction decision](docs/decisions/0003-m2-execution-transaction-boundaries.md)
+- [Proposed M3 timing/history](docs/decisions/0002-m3-execution-timing-and-history.md)

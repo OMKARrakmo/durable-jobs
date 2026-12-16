@@ -8,7 +8,11 @@ Read CURRENT.md, pom.xml, and the relevant active document in docs/. Use README.
 
 Work one approved milestone and one manageable task at a time. Milestone 1 requires explicit approval after foundation review. Explain significant choices and trade-offs before editing. Begin each slice with observable behavior. Respect code the developer chooses to write. Keep read-only requests read-only.
 
-The developer uses Codex CLI in the IntelliJ terminal and runs local PostgreSQL, Maven, the app, Postman, and SQL checks personally. Provide commands and expected observations. Let the developer inspect Git diffs and decide on commits. Record actual observations in CURRENT.md and leave unknowns pending.
+The developer uses Codex CLI in the IntelliJ terminal and runs local PostgreSQL, Maven, the app, Postman, and SQL checks personally. Provide commands and expected observations. Let the developer inspect Git diffs and decide on commits. Retain actual observations for the milestone handoff and leave unknowns pending.
+
+## Documentation and handoff
+
+After each task, give a brief chat summary of what changed, what was verified, and what is pending. Update repository documentation once at the end of each milestone. Keep CURRENT.md as a short handoff covering current behavior, observed evidence and open checks, limitations, and the next milestone. Update README, API, architecture, and roadmap only where their content changed. Write an ADR for a meaningful architectural decision. Keep each fact in one place and link to it.
 
 ## Engineering conventions
 
@@ -32,4 +36,4 @@ Prioritize readable, maintainable, idiomatic Java and Spring Boot code that the 
 
 Keep testing minimal and proportional to the current task. Check the necessary success path and relevant failure cases with the smallest useful set of steps. Do not turn routine verification into an exhaustive checklist or repeat passing checks without a concrete reason. Add checks only when milestone acceptance, a changed behavior, or an observed failure requires them. Keep developer-reported results separate from agent-executed checks.
 
-After a slice, explain the flow and changed files, supply verification steps and failure cases, and record limitations. Before marking a feature ready to merge, retain evidence that the developer explained the flow and key classes, identified three failures, understood its tests, made a small modification, and debugged a deliberately introduced fault in an isolated branch or worktree. Keep intentional faults opt-in. Ask one question at a time during requested tutoring. Treat tests and developer understanding as separate evidence.
+In the task's chat handoff, explain the flow and changed files, supply minimal verification steps and relevant failure cases, and state limitations. Before marking a feature ready to merge, retain evidence that the developer explained the flow and key classes, identified three failures, understood its tests, made a small modification, and debugged a deliberately introduced fault in an isolated branch or worktree. Keep intentional faults opt-in. Ask one question at a time during requested tutoring. Treat tests and developer understanding as separate evidence.
