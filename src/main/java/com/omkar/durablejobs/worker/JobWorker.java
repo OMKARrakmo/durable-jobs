@@ -3,8 +3,10 @@ package com.omkar.durablejobs.worker;
 import java.util.Optional;
 
 import com.omkar.durablejobs.job.dto.ClaimedJob;
+import com.omkar.durablejobs.job.entity.JobAttemptOutcome;
 import com.omkar.durablejobs.job.entity.JobStatus;
 import com.omkar.durablejobs.job.service.JobExecutionService;
+import com.omkar.durablejobs.webhook.DeliveryResult;
 import com.omkar.durablejobs.webhook.WebhookClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,8 +37,9 @@ public class JobWorker {
         }
 
         ClaimedJob job = claim.get();
-        boolean delivered = webhookClient.deliver(job.payload());
-        JobStatus outcome = delivered ? JobStatus.SUCCEEDED : JobStatus.FAILED;
+        DeliveryResult delivery = webhookClient.deliver(job.payload());
+        JobStatus outcome = delivery.outcome() == JobAttemptOutcome.SUCCEEDED
+                ? JobStatus.SUCCEEDED : JobStatus.FAILED;
 
         try {
             boolean completed = executionService.complete(job.id(), outcome);

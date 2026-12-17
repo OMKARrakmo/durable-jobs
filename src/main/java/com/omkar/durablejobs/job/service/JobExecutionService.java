@@ -33,7 +33,6 @@ public class JobExecutionService {
         );
 
         int updatedRows = repository.claimIfQueued(claimedJob.id());
-
         if (updatedRows == 1) {
             return Optional.of(claimedJob);
         }
