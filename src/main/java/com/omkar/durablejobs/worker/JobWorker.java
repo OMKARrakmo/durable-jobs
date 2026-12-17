@@ -3,8 +3,8 @@ package com.omkar.durablejobs.worker;
 import java.util.Optional;
 
 import com.omkar.durablejobs.job.dto.ClaimedJob;
-import com.omkar.durablejobs.job.entity.JobAttemptOutcome;
-import com.omkar.durablejobs.job.entity.JobStatus;
+import com.omkar.durablejobs.common.enums.JobAttemptOutcome;
+import com.omkar.durablejobs.common.enums.JobStatus;
 import com.omkar.durablejobs.job.service.JobExecutionService;
 import com.omkar.durablejobs.webhook.DeliveryResult;
 import com.omkar.durablejobs.webhook.WebhookClient;

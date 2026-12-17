@@ -22,6 +22,6 @@ The purpose of M1–M3 is for the developer to understand and own the code, not 
 
 By completion, the developer should be able to explain the job flow, the key classes, and why each transaction boundary exists. The intentional fault stays in the exercise branch and is not merged into the main branch.
 
-The next work is M3 design: retryable outcomes, attempt history, backoff, and the total attempt cap. The [timing/history proposal](decisions/0002-m3-execution-timing-and-history.md) remains Proposed; this handoff authorizes no M3 code or schema.
+M3 Task 3 (retry policy and configuration) is complete; verification is recorded in [CURRENT.md](../CURRENT.md). The [timing/history ADR](decisions/0002-m3-execution-timing-and-history.md) is accepted for Task 1 persistence. M3 Task 4 execution integration remains pending: first-claim budget freezing, retry scheduling, and atomic attempt/job completion. M3 end-to-end acceptance remains pending that integration.
 
 After v1, consider leases with stale-worker protection, submission/receiver idempotency, then queue and worker metrics as separate extensions.

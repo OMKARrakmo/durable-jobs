@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.omkar.durablejobs.job.entity.Job;
-import com.omkar.durablejobs.job.entity.JobStatus;
+import com.omkar.durablejobs.common.enums.JobStatus;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;

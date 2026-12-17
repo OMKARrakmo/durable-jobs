@@ -1,4 +1,4 @@
-package com.omkar.durablejobs.job.entity;
+package com.omkar.durablejobs.common.enums;
 
 public enum JobAttemptOutcome {
     SUCCEEDED,

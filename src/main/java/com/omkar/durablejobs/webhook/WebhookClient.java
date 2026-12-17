@@ -17,13 +17,13 @@ import java.util.concurrent.TimeoutException;
 
 import javax.net.ssl.SSLException;
 
-import com.omkar.durablejobs.job.entity.JobAttemptOutcome;
+import com.omkar.durablejobs.common.enums.JobAttemptOutcome;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import static com.omkar.durablejobs.job.entity.JobAttemptOutcome.PERMANENT_FAILURE;
-import static com.omkar.durablejobs.job.entity.JobAttemptOutcome.RETRYABLE_FAILURE;
-import static com.omkar.durablejobs.job.entity.JobAttemptOutcome.SUCCEEDED;
+import static com.omkar.durablejobs.common.enums.JobAttemptOutcome.PERMANENT_FAILURE;
+import static com.omkar.durablejobs.common.enums.JobAttemptOutcome.RETRYABLE_FAILURE;
+import static com.omkar.durablejobs.common.enums.JobAttemptOutcome.SUCCEEDED;
 
 @Component
 public class WebhookClient {

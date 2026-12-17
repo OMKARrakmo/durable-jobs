@@ -11,13 +11,13 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
-import com.omkar.durablejobs.job.entity.JobAttemptOutcome;
+import com.omkar.durablejobs.common.enums.JobAttemptOutcome;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import static com.omkar.durablejobs.job.entity.JobAttemptOutcome.RETRYABLE_FAILURE;
+import static com.omkar.durablejobs.common.enums.JobAttemptOutcome.RETRYABLE_FAILURE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;

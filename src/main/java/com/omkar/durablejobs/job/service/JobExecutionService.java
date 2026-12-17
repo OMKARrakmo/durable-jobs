@@ -4,7 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.omkar.durablejobs.job.dto.ClaimedJob;
-import com.omkar.durablejobs.job.entity.JobStatus;
+import com.omkar.durablejobs.common.enums.JobStatus;
 import com.omkar.durablejobs.job.repository.JobRepository;
 import com.omkar.durablejobs.job.repository.JobRepository.QueuedJobView;
 import lombok.RequiredArgsConstructor;

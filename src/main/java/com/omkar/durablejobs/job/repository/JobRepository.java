@@ -4,7 +4,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.omkar.durablejobs.job.entity.Job;
-import com.omkar.durablejobs.job.entity.JobStatus;
+import com.omkar.durablejobs.common.enums.JobStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

@@ -1,25 +1,50 @@
 # 0002 M3 execution timing and history
 
-**Status** Accepted for M3 Task 1: retry scheduling and attempt persistence. Execution integration remains later M3 work.
+**Status:** Accepted for M3 retry scheduling and attempt persistence. Execution integration is pending.
 
-**Context** The current jobs row stores submission time and current status, but cannot explain when execution started or finished. M3 already requires retry attempt history. The developer proposed whether from/to/timestamp history is sufficient.
+## Context
 
-**Options** Keep one jobs table with current status and optional execution timestamps; add per-attempt timing and outcomes for M3; add a general state-transition history with from_status, to_status, and changed_at; or move jobs between separate queued/running tables. Developer suggested that a single jobs table with attempt history is sufficient for M3, and that a general transition history or separate queued/running tables would be overengineering.
+Retries require both a current job state and a record of each execution attempt. Job-level timestamps alone cannot explain multiple deliveries, their outcomes, or the wait between attempts.
 
-**Decision** Retain one jobs row as the current state source and use per-attempt history for execution timing and outcomes. Flyway V3 extends V2; V1 and V2 remain unchanged. The development database has no existing jobs, so no backfill or legacy compatibility path is needed.
+## Options
 
-`jobs.status` gains `RETRY_WAIT`. Nullable `next_attempt_at` is populated exactly when the status is `RETRY_WAIT`; nullable `max_attempts` must be at least 1 when populated. New submissions remain `QUEUED` with both fields null. Task 4 will freeze the configured total attempt budget on first claim. Attempt numbering will be derived from attempt rows during execution integration, without a second counter on `jobs`.
+- Add execution timestamps to `jobs` only. This retains only one execution's timing.
+- Keep current state in `jobs` and record each execution in `job_attempts`.
+- Record every state transition. This supports a broader audit trail but still needs attempt data to explain delivery results.
+- Separate queued and running jobs into different tables. This adds transactional row movement without providing attempt history.
 
-`job_attempts` stores a generated UUID, a required `job_id` foreign key, positive `attempt_number`, required `claimed_at`, nullable `finished_at`, nullable `outcome`, optional `http_status`, and optional `reason_code`. The pair `(job_id, attempt_number)` is unique. `JobAttempt` references its job lazily; `Job` has no collection of attempts. UUID generation and `Instant`/`timestamptz` mappings follow `Job` conventions.
+## Decision
 
-An open attempt has no finish time, outcome, HTTP status, or reason code. A finished attempt requires a finish time and one of `SUCCEEDED`, `RETRYABLE_FAILURE`, or `PERMANENT_FAILURE`; this vocabulary is available for Task 2 classification. HTTP status, when present, is limited to 100–599 and is optional because transport failures can precede a response. A reason code starts with an uppercase ASCII letter and contains at most 64 uppercase ASCII letters, digits, or underscores. It is a safe classification token, not free-form diagnostic text. Payloads, receiver bodies, exception messages, and stack traces do not belong in this table.
+Keep one `jobs` row as the source of current state and store execution history in `job_attempts`.
 
-These constraints enforce row identity, ownership, numbering, due-time consistency, and open/finished result shape. They do not require consecutive attempt numbers, tie HTTP status to an outcome, or define retry classification before Task 2. No timestamp-order constraint is added: wall-clock samples can move backwards.
+### Current state and retry scheduling
 
-During execution integration, `claimed_at` will be sampled during claim, representing entry into `RUNNING`, not the start of HTTP or the exact commit time. `finished_at` will represent when the worker observed the result, not when completion committed. Completion will persist the attempt result and next job state together in one transaction; external HTTP remains outside transactions as in [ADR 0003](0003-m2-execution-transaction-boundaries.md). Do not add job-level timing columns that duplicate attempt data without a concrete query requirement.
+`jobs.status` represents queue membership, including `RETRY_WAIT`. A job has a `next_attempt_at` exactly when it is in `RETRY_WAIT`.
 
-A general transition history answers when state changed but does not by itself explain each HTTP attempt or failure. Add it only if auditing every transition becomes an approved requirement. Separate queued/running tables add row movement and transactional coordination without solving a current need; this would be overengineering for the current milestones.
+New jobs are `QUEUED` with no due time or attempt budget. On first claim, execution integration will freeze the configured total attempt budget in `jobs.max_attempts`. Attempt numbers start at one and are derived from attempt rows, without a duplicate counter on `jobs`.
 
-**Consequences** Queue membership remains represented by `jobs.status`. Attempt history will explain retries and observed execution durations once integrated. An unfinished attempt cannot establish whether HTTP ran; crash recovery remains a separate extension. Task 1 adds persistence only: the M2 worker still writes no attempt rows and retains its existing claim, HTTP, and terminal-completion behavior. Retry calculations, classification, budget freezing, and atomic attempt/job completion are not implemented by this task.
+### Attempt history
 
-**Verification** The developer reported that the Task 1 checks passed: applying V3 through application startup, Hibernate entity mapping validation, and PostgreSQL schema inspection. Retry calculations, HTTP classification, and completion atomicity will be tested in the slices that implement them.
+Each attempt belongs to a job and has a unique `(job_id, attempt_number)` pair. It records claim time, finish time, outcome, and optional HTTP status and safe reason code.
+
+An open attempt has a claim time and no result fields. A finished attempt requires a finish time and an outcome of `SUCCEEDED`, `RETRYABLE_FAILURE`, or `PERMANENT_FAILURE`. HTTP status is optional because delivery can fail before a response arrives. Reason codes classify failures without storing payloads, response bodies, or exception text.
+
+The complete schema and constraints are defined in [Flyway V3](../../src/main/resources/db/migration/V3__add_retry_scheduling_and_attempts.sql).
+
+### Timing and completion
+
+During execution integration, `claimed_at` will be sampled during claim to represent entry into `RUNNING`. `finished_at` will record when the worker observes the delivery result. Neither timestamp represents an exact database commit time. No timestamp-order constraint is imposed because wall-clock time can move backwards.
+
+Completion will persist the attempt result and next job state in one transaction. External HTTP remains outside database transactions under [ADR 0003](0003-m2-execution-transaction-boundaries.md).
+
+## Rationale
+
+Attempt history records observed execution timing and outcomes, while the job row supports current-state queries and scheduling. A general transition audit and separate queue tables add machinery that M3 does not require. Job-level execution timestamps would duplicate attempt data without an established query need.
+
+## Consequences
+
+The database enforces valid row shapes and unique attempt numbers; execution code must assign consecutive numbers and coordinate attempt completion with job state changes. An unfinished attempt does not prove whether HTTP ran. A crash can leave the job `RUNNING` with an open attempt; recovery remains separate work.
+
+## Implementation and verification
+
+V3 and the entity mappings are implemented. The developer reported successful migration through application startup, Hibernate mapping validation, and PostgreSQL schema inspection. Worker integration and atomic attempt/job completion remain pending; current progress is recorded in [CURRENT.md](../../CURRENT.md).

@@ -1,5 +1,7 @@
 package com.omkar.durablejobs.job.entity;
 
+import com.omkar.durablejobs.common.enums.JobStatus;
+
 import java.time.Instant;
 import java.util.UUID;
 
