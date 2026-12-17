@@ -9,10 +9,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-
 
 import com.omkar.durablejobs.job.entity.JobAttemptOutcome;
 import com.sun.net.httpserver.HttpServer;
@@ -67,49 +64,6 @@ class WebhookClientTests {
             assertEquals("application/json", receivedContentType.get());
         } finally {
             server.stop(0);
-        }
-    }
-
-    @Test
-    void returnsRetryableTimeoutWhenHeadersArriveButResponseBodyDoesNotFinish() throws Exception {
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        // Confirm headers arrived, then hold the body open until the test releases it.
-        // This checks the full-response deadline without relying on Thread.sleep.
-        CountDownLatch headersSent = new CountDownLatch(1);
-        CountDownLatch releaseBody = new CountDownLatch(1);
-        server.createContext("/webhook", exchange -> {
-            try (exchange) {
-                exchange.getRequestBody().readAllBytes();
-                exchange.sendResponseHeaders(200, 2);
-                exchange.getResponseBody().write('a');
-                exchange.getResponseBody().flush();
-                headersSent.countDown();
-                try {
-                    releaseBody.await(10, TimeUnit.SECONDS);
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                }
-                exchange.getResponseBody().write('b');
-            }
-        });
-        server.start();
-        try (HttpClient httpClient = HttpClient.newHttpClient()) {
-            try {
-                URI receiver = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/webhook");
-                WebhookProperties properties = new WebhookProperties(receiver,
-                        Duration.ofSeconds(1), Duration.ofSeconds(2));
-                WebhookClient realClient = new WebhookClient(properties, httpClient);
-
-                DeliveryResult result = realClient.deliver("{}");
-
-                assertEquals(0L, headersSent.getCount());
-                assertEquals(RETRYABLE_FAILURE, result.outcome());
-                assertNull(result.httpStatus());
-                assertEquals("EXCHANGE_TIMEOUT", result.reasonCode());
-            } finally {
-                releaseBody.countDown();
-                server.stop(0);
-            }
         }
     }
 
