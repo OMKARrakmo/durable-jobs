@@ -1,13 +1,13 @@
 # 0003 M2 execution transaction boundaries
 
-**Status** Accepted for M2; the transaction boundaries are retained in M3.
+**Status** Accepted in M2 and retained for the M3 single-worker flow.
 
 **Context** A claimed job must be durable before an external webhook is sent. HTTP can be slow or fail, and its external effect cannot be rolled back by PostgreSQL.
 
-**Options** Keep a transaction open across claim, HTTP, and completion; or commit the claim, perform HTTP without a transaction, then commit the outcome separately.
+**Options** Keep one transaction open across claim, HTTP, and completion, or commit the claim, perform HTTP outside a transaction, and commit completion separately.
 
-**Decision** Use the separate boundaries. JobExecutionService.claimNext commits before its proxy returns to the nontransactional JobWorker. The worker synchronously calls WebhookClient, then calls transactional complete for the outcome. A failed claim commit prevents delivery. In M3, completion writes the exact open attempt and guarded job transition together; a rejected guard throws so preceding writes roll back. A completion exception is logged without replaying the webhook. The worker logs the decision only after the completion proxy returns successfully.
+**Decision** `JobExecutionService.claimNext` commits `RUNNING` and the open attempt before its proxy returns to the nontransactional `JobWorker`. A failed claim commit prevents delivery. The worker calls `WebhookClient` synchronously, then calls `JobExecutionService.complete`. Completion writes the exact open attempt and the guarded job transition together. A rejected guard throws so preceding writes roll back. The worker logs the decision after completion commits. A completion exception ends the poll without replaying the webhook.
 
-**Consequences** Database transactions remain short and do not span network waits. A crash or failed outcome commit can leave RUNNING stuck, even after a receiver acted. Retry scheduling follows [ADR 0002](0002-m3-execution-timing-and-history.md); recovery, idempotency, and exactly-once delivery are not supplied by these boundaries. Default REQUIRED propagation relies on this worker having no enclosing transaction.
+**Consequences** Database transactions remain short and release database resources before the network wait. A crash or failed outcome commit can leave `RUNNING` stuck, even after a receiver acted. A receiver that acted before a retryable error or timeout may receive the payload again. Retry scheduling follows [ADR 0002](0002-m3-execution-timing-and-history.md). Default `REQUIRED` propagation relies on this worker having no enclosing transaction.
 
-**Verification** Developer-reported SQL/debugger observations are recorded only in [CURRENT.md](../../CURRENT.md). This ADR does not establish additional runtime evidence.
+**Verification** [CURRENT.md](../../CURRENT.md) records the developer's verification.

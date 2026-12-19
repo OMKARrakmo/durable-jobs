@@ -8,39 +8,33 @@ M1 is accepted. `POST /api/jobs` commits a `QUEUED` job before returning 202 wit
 
 ## M2: execute one webhook
 
-M2 ships an opt-in worker. When enabled, `JobWorker` claims at most one job per poll, commits `RUNNING`, sends the stored payload outside the transaction, and records `SUCCEEDED` or `FAILED` in a separate transaction. See the [execution flow](docs/ARCHITECTURE.md).
+M2 introduced a configurable scheduled worker with separate claim and completion transactions around webhook delivery. The current worker flow includes M3 retries and attempt history. See [architecture](docs/ARCHITECTURE.md) and [startup settings](README.md#shipped-settings).
 
 **Developer verification:**
 
 - Applying Flyway V2 in PostgreSQL preserved an existing `QUEUED` row.
 - Manual checks against a local receiver confirmed that 204 succeeded. HTTP 500 and 503, connection refusal, and a response delayed past the deadline produced failure. The developer also checked the scheduled worker and reported that the flow worked as intended.
+- `WebhookClientTests` covers 204, 503, and 400 responses, request method and body, content type, a stalled response body, and a mocked connection failure. The developer reported passing tests and builds and a successful application run after simplifying those tests.
 
-### Webhook test simplification
+## M3: retries and attempt history
 
-This task is complete. `WebhookClientTests` covers HTTP 204, 503, and 400, including the POST method, JSON body, and content type; a stalled response body; and a mocked connection failure. Production behavior was unchanged by this test simplification.
+M3 is accepted for one worker based on developer verification. Claim freezes the total attempt budget on first execution and creates an open attempt. Completion saves the observed attempt result and the next job state together. See the [execution flow](docs/ARCHITECTURE.md) and the [timing and persistence decision](docs/decisions/0002-m3-execution-timing-and-history.md).
 
-**Developer verification:** The developer reported that the tests and builds passed and the application ran successfully.
+### Developer verification
 
-### Worker operational limits
+- **Retry policy and setup.** The developer reported manually verifying `RetryPolicy` and its configuration in Task 3. In Task 4, the developer reported a successful build and worker-disabled startup against the separate PostgreSQL database `durable_jobs_claim_check`.
+- **Claim eligibility and rollback.** Debugger and PostgreSQL checks showed `RUNNING`, budget 3, and one open attempt committed before HTTP for a queued job. A retry due one microsecond after the captured claim time was excluded. A retry due exactly at that time was claimed and kept its saved budget of 2. A rejected guarded update created no attempt. An invalid attempt-number insert rolled back the job update.
+- **Retry and completion.** With a temporary loopback JShell receiver and the separate PostgreSQL database, HTTP 503 committed `RETRY_WAIT` with a due time and a finished attempt recording `RETRYABLE_FAILURE`, HTTP 503, and `HTTP_STATUS`. A later poll after the due time received 204. The job became `SUCCEEDED`, its due time was cleared, its saved budget stayed at 3, and it had exactly two finished attempts.
+- **Completion rollback.** A temporary exception on a verification branch after both completion updates succeeded rolled back both writes. The job remained `RUNNING` with its saved budget and one open attempt with null result fields. The receiver saw one request. The developer removed the temporary faults used in the claim and completion checks. Source inspection confirmed their absence on `main`.
+- **Retry across restart.** The developer confirmed observing 503 → 503 → 204 across a restart, with both expected retry due times and three saved attempts ending in `SUCCEEDED`.
+- **Attempt exhaustion.** The developer confirmed that persistent retryable failure stopped at the saved attempt cap and the job ended in `FAILED`.
 
-A crash after claim or a failed completion can leave a job `RUNNING` indefinitely. A timeout or failed completion commit can leave the receiver's action uncertain. The worker has no lease recovery or idempotency. Multi-process claiming remains unverified. Retry integration and its verification status are described under M3 below.
+### Developer ownership
 
-## M3 Task 3: retry policy and configuration
+The isolated rollback checks provide evidence for the deliberate-fault part of the ownership exercise. During M4, the developer will complete the focused code change and its end-to-end run, explain the flow and transaction boundaries, identify three failure cases, and explain test coverage. See the [developer ownership exercise](docs/ROADMAP.md#developer-ownership-exercise-during-m4).
 
-Task 3 is complete. `RetryPolicy.decide` returns a job status and optional due time from a `JobAttemptOutcome`, one-based attempt number, per-job total attempt budget, and finish time. Success returns `SUCCEEDED`, including on the final attempt. Permanent failure and exhausted retryable failure return `FAILED`. A retryable failure with budget remaining returns `RETRY_WAIT`, due at the supplied finish time plus capped exponential backoff. Terminal decisions have no due time.
+### Operational limits and handoff
 
-`RetryProperties` binds `durable-jobs.retry.max-attempts`, `initial-delay`, and `max-delay`, with defaults of 3 total attempts, 5 seconds, and 60 seconds. It requires at least one attempt, a positive initial delay, and a maximum delay at least as large as the initial delay. `DurableJobsApplication` registers these properties and a UTC `Clock` bean.
+A crash after claim or a failed completion can leave the job stuck in `RUNNING` with an open attempt. After restart, polling considers committed waiting jobs and skips `RUNNING`. A receiver may observe duplicate delivery if it already processed a request that the worker classified as retryable. Lease recovery and idempotency remain future work.
 
-**Developer verification:** The developer reported that the retry policy and configuration are manually verified. No automated tests or permanent verification harness were added for this task.
-
-## M3 Task 4: implementation and requested manual checks complete
-
-`JobExecutionService.claimNext` now passes one microsecond-truncated UTC time to JPQL candidate selection and the guarded claim update. It requests at most one candidate, ordered by `createdAt` for `QUEUED` jobs or `nextAttemptAt` for due `RETRY_WAIT` jobs, then ID. A successful update sets `RUNNING`, clears the due time, and saves the configured total attempt budget only when no budget is saved. The service reloads that budget, derives the next one-based number from attempt rows, and inserts an open attempt in the same transaction. `ClaimedJob` carries the job ID, payload, attempt ID, attempt number, and saved budget. A rejected update returns empty before attempt insertion.
-
-After the claim proxy returns, the nontransactional worker delivers once, immediately samples the UTC clock, and calls completion separately. Completion uses the existing `RetryPolicy` with the claimed attempt number and saved budget. It updates the exact open attempt first, then the `RUNNING` job, using guarded JPQL updates in one transaction. A rejected guard throws so earlier writes roll back. Finish and due times are truncated to microseconds. The worker logs the decision only after completion returns successfully; completion failure ends the poll without replaying HTTP. The [architecture](docs/ARCHITECTURE.md) owns the execution flow and failure boundaries.
-
-**Developer verification of the claim slice:** Compilation and worker-disabled startup succeeded against `durable_jobs_claim_check`. Debugger and PostgreSQL checks confirmed a queued claim committed `RUNNING`, budget 3, and one open attempt before HTTP; a waiting job one microsecond after the captured time was excluded; one due exactly at that time was claimed while preserving saved budget 2; a rejected guarded update created no attempt; and an invalid attempt-number insert rolled back an already-executed job update. The temporary insert fault was restored after the verification-branch exercise.
-
-**Developer verification of completion:** The developer reported a successful build and ran the integration against a temporary loopback JShell receiver and the separate database. A 503 committed `RETRY_WAIT` with a due time and a finished attempt recording `RETRYABLE_FAILURE`, HTTP 503, and `HTTP_STATUS`. A subsequent poll after the due time received 204 and committed `SUCCEEDED`, cleared the due time, preserved budget 3, and left exactly two finished attempts. For a fresh job on a verification branch, a temporary exception after both completion updates returned 1 rolled back both writes: the job remained `RUNNING` with its saved budget and one open attempt, with all result fields null. The receiver saw one request for that check; completion failure did not replay HTTP. The developer restored the return statement and returned to `main`; source inspection confirmed both intentional faults are absent. No automated tests or permanent verification harness were added.
-
-**Operational settings and next decision:** The developer's current `application.properties` edits enable the worker with a one-hour poll delay. Disable it explicitly during setup; override the delay when faster polling is needed. The requested Task 4 checks are complete; the next step is developer Git review and a decision on committing. M3 milestone acceptance and the developer ownership exercise remain separate work.
+M4 will build on verified single-worker eligibility, claim and completion transactions, and retry behavior across restart. Claim behavior across independent workers still needs PostgreSQL verification. Developer Git review remains pending.

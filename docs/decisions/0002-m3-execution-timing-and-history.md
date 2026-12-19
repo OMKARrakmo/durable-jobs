@@ -21,7 +21,9 @@ Keep one `jobs` row as the source of current state and store execution history i
 
 `jobs.status` represents queue membership, including `RETRY_WAIT`. A job has a `next_attempt_at` exactly when it is in `RETRY_WAIT`.
 
-New jobs are `QUEUED` with no due time or attempt budget. On first claim, execution freezes the configured total attempt budget in `jobs.max_attempts`. Later claims preserve it. Attempt numbers start at one and are derived from attempt rows, without a duplicate counter on `jobs`.
+New jobs are `QUEUED` with no due time or attempt budget. On first claim, execution freezes the configured total attempt budget in `jobs.max_attempts`. Later claims preserve it. Attempt numbers start at one and come from the saved attempt rows.
+
+For a retryable failure with budget remaining, `RetryPolicy` adds a delay to `finished_at`. The first retry uses `durable-jobs.retry.initial-delay`. Each subsequent retry doubles the delay up to `durable-jobs.retry.max-delay`. Completion saves the resulting due time, so restarting the worker does not recalculate an already scheduled retry. Later retry decisions use the delay settings active when those decisions are made.
 
 ### Attempt history
 

@@ -22,7 +22,9 @@ JPA generates the UUID; the application sets createdAt at microsecond precision.
 
 ## Lookup and execution
 
-GET `/api/jobs/{id}` returns **200** with the same four fields from persistence. Status can be QUEUED, RUNNING, RETRY_WAIT, SUCCEEDED, or FAILED. `RETRY_WAIT` means a retry has been scheduled and awaits a poll at or after its due time. createdAt remains submission time; the API has no execution timestamps, due time, attempt budget, or attempt history. JSON object field order is not guaranteed. UUID input must have canonical hyphenated form, case insensitive.
+GET `/api/jobs/{id}` returns **200** with the same four fields from persistence. `status` can be `QUEUED`, `RUNNING`, `RETRY_WAIT`, `SUCCEEDED`, or `FAILED`. UUID input must use canonical hyphenated form, case insensitive. JSON object field order can vary.
+
+`RETRY_WAIT` means the last delivery attempt failed with a retryable outcome and the job has attempts remaining. The same UUID becomes eligible at its saved due time and can stay in `RETRY_WAIT` until an enabled worker polls and claims it. Lookup continues to return 200. `createdAt` remains the submission time. The response exposes the current status and omits the retry due time, execution timestamps, attempt budget, and attempt history. `SUCCEEDED` and `FAILED` are terminal states.
 
 There is no execution/debug endpoint. The scheduled worker delivers the stored payload object itself, without the job response envelope. [Architecture](ARCHITECTURE.md) describes execution and failure behavior.
 
@@ -36,4 +38,4 @@ Error bodies contain numeric status and a safe message:
 | 404 | `Job not found: <UUID>` | No row for a valid UUID; ID is shown in canonical lowercase |
 | 500 | Internal server error | Unexpected error, including failed submission commit |
 
-These error responses contain no raw payload or database exception details. The worker attempts to persist delivery outcomes independently of submission; they do not change a previously returned submission response. Persistence-failure limits are described in [architecture](ARCHITECTURE.md#limits-and-next-design).
+Error responses omit raw payloads and database exception details. Worker delivery outcomes update the job independently of the submission response. See [restart and failure limits](ARCHITECTURE.md#restart-and-failure-limits).

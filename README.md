@@ -14,19 +14,25 @@ CREATE DATABASE durable_jobs OWNER durable_jobs_local;
 
 In the launching environment or IntelliJ run configuration, set `DB_USER=durable_jobs_local` and set `DB_PASSWORD` to the password you chose for that role. Set `DB_URL` if your database address differs from the default below. The [.env.example](.env.example) selects the role above. The .env import in application.properties is commented out, so creating .env alone does not configure the app.
 
-From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile`, then `.\mvnw.cmd spring-boot:run`. Look for `BUILD SUCCESS` after compilation and a startup log reporting port 8080 when the app starts. The listener and webhook receiver are separate processes; start a local receiver before enabling the worker. Submit and retrieve jobs using the [API](docs/API.md).
-
-The worker is controlled by `durable-jobs.worker.enabled`; current file values are listed below. To enable it explicitly, set `$env:DURABLE_JOBS_WORKER_ENABLED = 'true'` in the launching terminal, or run:
+From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile` and look for `BUILD SUCCESS`. The checked-in settings enable the worker at startup and wait one hour after each poll before the next one. For a submission and lookup check, start the app with the worker disabled.
 
 ```powershell
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--durable-jobs.worker.enabled=true"
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--durable-jobs.worker.enabled=false"
 ```
 
-The worker begins polling on startup when enabled. To keep submitted jobs queued during setup, explicitly pass `--durable-jobs.worker.enabled=false` in IntelliJ Program arguments or set `$env:DURABLE_JOBS_WORKER_ENABLED = 'false'` in the launching terminal. For manual retry checks, override `durable-jobs.worker.poll-delay` to `2s`; the current one-hour value delays subsequent polls.
+In IntelliJ, put `--durable-jobs.worker.enabled=false` in Program arguments for the same setup. Look for the startup log reporting port 8080. A [valid submission](docs/API.md#submission) returns `202` with a `Location` header. With the worker disabled, a GET to that location returns the same job in `QUEUED`.
+
+To exercise delivery, start a separate receiver at `http://127.0.0.1:8081/webhook`. Restart the app with the worker enabled and shorten the polling delay for a local retry check.
+
+```powershell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--durable-jobs.worker.enabled=true --durable-jobs.worker.poll-delay=2s"
+```
+
+For a queued job, look for a POST at the receiver. When the receiver returns 204, look up the job and expect `SUCCEEDED`. The polling delay controls when the worker looks for work. It does not change the retry due time calculated for a failed attempt.
 
 ## Shipped settings
 
-These values are from [application.properties](src/main/resources/application.properties); environment/command-line overrides may change them.
+These values are from [application.properties](src/main/resources/application.properties). The startup commands above override the worker settings for that run.
 
 | Setting | Shipped value |
 |---|---|
@@ -43,7 +49,7 @@ These values are from [application.properties](src/main/resources/application.pr
 | durable-jobs.retry.initial-delay | 5s |
 | durable-jobs.retry.max-delay | 60s |
 
-The read-timeout setting bounds the full exchange, including connection time and response-body consumption. Flyway is enabled; Hibernate validates mappings and open-in-view is disabled. SQL printing and formatting are enabled even though the Hibernate/JPA/transaction/PostgreSQL logger categories are OFF; this is not a claim that all SQL output is suppressed.
+The read timeout bounds the exchange, including connection time and response-body consumption. Flyway is enabled, Hibernate validates mappings, and open-in-view is disabled. SQL printing and formatting are enabled. The Hibernate, JPA, transaction, and PostgreSQL logger categories are set to `OFF`.
 
 ## Database tests
 
