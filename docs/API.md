@@ -1,6 +1,6 @@
 # Job API
 
-The same submission and lookup endpoints serve M1 and M2. See [CURRENT.md](../CURRENT.md) for acceptance evidence and [README](../README.md#shipped-settings) for listener and worker settings.
+Submission and lookup keep the same request and response shape through M3. See [CURRENT.md](../CURRENT.md) for acceptance evidence and [README](../README.md#shipped-settings) for listener and worker settings.
 
 ## Submission
 
@@ -22,7 +22,7 @@ JPA generates the UUID; the application sets createdAt at microsecond precision.
 
 ## Lookup and execution
 
-GET `/api/jobs/{id}` returns **200** with the same four fields from persistence. Status can be QUEUED, RUNNING, SUCCEEDED, or FAILED. createdAt remains submission time; the API has no execution timestamps or attempt history. JSON object field order is not guaranteed. UUID input must have canonical hyphenated form, case insensitive.
+GET `/api/jobs/{id}` returns **200** with the same four fields from persistence. Status can be QUEUED, RUNNING, RETRY_WAIT, SUCCEEDED, or FAILED. `RETRY_WAIT` means a retry has been scheduled and awaits a poll at or after its due time. createdAt remains submission time; the API has no execution timestamps, due time, attempt budget, or attempt history. JSON object field order is not guaranteed. UUID input must have canonical hyphenated form, case insensitive.
 
 There is no execution/debug endpoint. The scheduled worker delivers the stored payload object itself, without the job response envelope. [Architecture](ARCHITECTURE.md) describes execution and failure behavior.
 

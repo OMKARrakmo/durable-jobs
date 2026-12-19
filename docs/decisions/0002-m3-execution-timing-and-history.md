@@ -1,6 +1,6 @@
 # 0002 M3 execution timing and history
 
-**Status:** Accepted for M3 retry scheduling and attempt persistence. Execution integration is pending.
+**Status:** Accepted for M3 retry scheduling and attempt persistence. Execution integration is implemented.
 
 ## Context
 
@@ -21,7 +21,7 @@ Keep one `jobs` row as the source of current state and store execution history i
 
 `jobs.status` represents queue membership, including `RETRY_WAIT`. A job has a `next_attempt_at` exactly when it is in `RETRY_WAIT`.
 
-New jobs are `QUEUED` with no due time or attempt budget. On first claim, execution integration will freeze the configured total attempt budget in `jobs.max_attempts`. Attempt numbers start at one and are derived from attempt rows, without a duplicate counter on `jobs`.
+New jobs are `QUEUED` with no due time or attempt budget. On first claim, execution freezes the configured total attempt budget in `jobs.max_attempts`. Later claims preserve it. Attempt numbers start at one and are derived from attempt rows, without a duplicate counter on `jobs`.
 
 ### Attempt history
 
@@ -33,9 +33,9 @@ The complete schema and constraints are defined in [Flyway V3](../../src/main/re
 
 ### Timing and completion
 
-During execution integration, `claimed_at` will be sampled during claim to represent entry into `RUNNING`. `finished_at` will record when the worker observes the delivery result. Neither timestamp represents an exact database commit time. No timestamp-order constraint is imposed because wall-clock time can move backwards.
+`claimed_at` is sampled during claim to represent entry into `RUNNING`. `finished_at` records when the worker observes the delivery result. Execution uses the UTC `Clock` with timestamps truncated to microseconds. Neither timestamp represents an exact database commit time. No timestamp-order constraint is imposed because wall-clock time can move backwards.
 
-Completion will persist the attempt result and next job state in one transaction. External HTTP remains outside database transactions under [ADR 0003](0003-m2-execution-transaction-boundaries.md).
+Completion persists the attempt result and next job state in one transaction. External HTTP remains outside database transactions under [ADR 0003](0003-m2-execution-transaction-boundaries.md).
 
 ## Rationale
 
@@ -47,4 +47,4 @@ The database enforces valid row shapes and unique attempt numbers; execution cod
 
 ## Implementation and verification
 
-V3 and the entity mappings are implemented. The developer reported successful migration through application startup, Hibernate mapping validation, and PostgreSQL schema inspection. Worker integration and atomic attempt/job completion remain pending; current progress is recorded in [CURRENT.md](../../CURRENT.md).
+V3, entity mappings, and execution integration are implemented. Verification evidence and operational limits are recorded only in [CURRENT.md](../../CURRENT.md).

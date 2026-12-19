@@ -1,6 +1,6 @@
 # Durable Jobs
 
-A Java 21 / Spring Boot project for durable webhook delivery. M2 ships submission, lookup, and an opt-in single scheduled worker. See [CURRENT.md](CURRENT.md) for verified outcomes, operational limits, and the next decision.
+A Java 21 / Spring Boot project for durable webhook delivery. It implements submission, lookup, and a single scheduled worker with retry scheduling and attempt history. See [CURRENT.md](CURRENT.md) for verified outcomes, operational limits, and the next decision.
 
 ## Run locally
 
@@ -16,13 +16,13 @@ In the launching environment or IntelliJ run configuration, set `DB_USER=durable
 
 From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile`, then `.\mvnw.cmd spring-boot:run`. Look for `BUILD SUCCESS` after compilation and a startup log reporting port 8080 when the app starts. The listener and webhook receiver are separate processes; start a local receiver before enabling the worker. Submit and retrieve jobs using the [API](docs/API.md).
 
-The worker is disabled by default. Set `$env:DURABLE_JOBS_WORKER_ENABLED = 'true'` in the launching terminal, or run:
+The worker is controlled by `durable-jobs.worker.enabled`; current file values are listed below. To enable it explicitly, set `$env:DURABLE_JOBS_WORKER_ENABLED = 'true'` in the launching terminal, or run:
 
 ```powershell
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--durable-jobs.worker.enabled=true"
 ```
 
-The worker begins polling on startup when enabled. Remove the environment override or set it to false before restarting if you want submitted jobs to remain queued.
+The worker begins polling on startup when enabled. To keep submitted jobs queued during setup, explicitly pass `--durable-jobs.worker.enabled=false` in IntelliJ Program arguments or set `$env:DURABLE_JOBS_WORKER_ENABLED = 'false'` in the launching terminal. For manual retry checks, override `durable-jobs.worker.poll-delay` to `2s`; the current one-hour value delays subsequent polls.
 
 ## Shipped settings
 
@@ -37,8 +37,11 @@ These values are from [application.properties](src/main/resources/application.pr
 | durable-jobs.webhook.receiver-url | http://127.0.0.1:8081/webhook |
 | durable-jobs.webhook.connect-timeout | 3s |
 | durable-jobs.webhook.read-timeout | 6s |
-| durable-jobs.worker.enabled | false |
-| durable-jobs.worker.poll-delay | 2s fixed delay after each poll finishes |
+| durable-jobs.worker.enabled | true |
+| durable-jobs.worker.poll-delay | 1h fixed delay after each poll finishes |
+| durable-jobs.retry.max-attempts | 3 total attempts, saved on first claim |
+| durable-jobs.retry.initial-delay | 5s |
+| durable-jobs.retry.max-delay | 60s |
 
 The read-timeout setting bounds the full exchange, including connection time and response-body consumption. Flyway is enabled; Hibernate validates mappings and open-in-view is disabled. SQL printing and formatting are enabled even though the Hibernate/JPA/transaction/PostgreSQL logger categories are OFF; this is not a claim that all SQL output is suppressed.
 
@@ -56,4 +59,4 @@ Run `.\mvnw.cmd test` with the flag unset to skip both database tests, or set th
 - [Roadmap](docs/ROADMAP.md)
 - [Storage decision](docs/decisions/0001-postgresql-as-queue.md)
 - [M2 transaction decision](docs/decisions/0003-m2-execution-transaction-boundaries.md)
-- [Proposed M3 timing/history](docs/decisions/0002-m3-execution-timing-and-history.md)
+- [M3 timing/history decision](docs/decisions/0002-m3-execution-timing-and-history.md)
