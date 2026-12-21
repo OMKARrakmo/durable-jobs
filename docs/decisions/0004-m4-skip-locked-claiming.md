@@ -22,7 +22,7 @@ Selection runs inside the existing `JobExecutionService.claimNext()` transaction
 
 Candidate selection now depends on PostgreSQL SQL and locking semantics. It preserves ordering among eligible available candidates, but can bypass an earlier locked job and provides no strict global FIFO or fairness guarantee. `SKIP LOCKED` concerns row locks; table-level locks can still cause waits. Claiming at most one job per poll preserves the existing synchronous execution model.
 
-This decision adds no schema changes, recovery, leases, idempotency, or production metrics. The full one-job repeat, capacity during HTTP, and due-retry checks belong to Task 3. Throughput and fairness measurement remains required, with its method and criteria left to the developer.
+This decision adds no schema changes, recovery, leases, idempotency, or production metrics. The full one-job repeat, capacity during HTTP, and due-retry checks belong to Task 3. Idempotency, recovery, and throughput/fairness measurement belong to later milestones and do not block M4 acceptance. Measurement method and criteria remain the developer's decision.
 
 ## Verification
 
