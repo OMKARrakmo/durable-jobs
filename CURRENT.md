@@ -33,8 +33,37 @@ M3 is accepted for one worker based on developer verification. Claim freezes the
 
 The isolated rollback checks provide evidence for the deliberate-fault part of the ownership exercise. During M4, the developer will complete the focused code change and its end-to-end run, explain the flow and transaction boundaries, identify three failure cases, and explain test coverage. See the [developer ownership exercise](docs/ROADMAP.md#developer-ownership-exercise-during-m4).
 
-### Operational limits and handoff
+M4 builds on this single-worker evidence. Current limitations and the next decision are recorded below.
 
-A crash after claim or a failed completion can leave the job stuck in `RUNNING` with an open attempt. After restart, polling considers committed waiting jobs and skips `RUNNING`. A receiver may observe duplicate delivery if it already processed a request that the worker classified as retryable. Lease recovery and idempotency remain future work.
+## M4: concurrent workers
 
-M4 will build on verified single-worker eligibility, claim and completion transactions, and retry behavior across restart. Claim behavior across independent workers still needs PostgreSQL verification. Developer Git review remains pending.
+Task 1's baseline contention experiment is verified by developer-performed IntelliJ debugging, PostgreSQL queries, and a temporary loopback JShell receiver. The inspected source matched commit `d86ffc3fcdee753a3312fe3cf8ff711faba3c40b`. M4 is still in progress; this baseline does not select the claim strategy.
+
+### Developer verification: Task 1
+
+The developer used the separate local database `durable_jobs_claim_check` and two independent JVMs. One fresh job, `aea402bf-09a1-415e-a08c-4284d529546f`, was submitted with marker `m4-race-01` while polling was disabled. Before worker startup, the database contained one `QUEUED` job and no attempts for it.
+
+| Observation | Developer-reported result |
+|---|---|
+| Claim connections | A: PID `12408`, application name `m4-worker-a`; B: PID `11356`, application name `m4-worker-b`. Both transaction-bound EntityManagers reported the experiment database and `read committed`. |
+| Candidate selection | Both JVMs selected the submitted UUID before either guarded update executed. |
+| Actual contention | While A was paused after its update and before commit, B was `active`, waiting on `Lock` / `transactionid`; `pg_blocking_pids(11356)` returned `{12408}`. |
+| Claim results | A updated one row. After A committed, B updated zero rows, received an empty claim, and returned before delivery. |
+| Commit before HTTP | With A paused before delivery, a separate database session saw `RUNNING`, null `next_attempt_at`, saved budget 3, and exactly one open attempt numbered 1. Receiver count was zero. |
+| Completion | After A resumed, the job was `SUCCEEDED` with null due time and budget 3. Exactly one finished attempt numbered 1 recorded `SUCCEEDED` and HTTP 204. Receiver count for the marker was one. |
+
+The experiment establishes this controlled interleaving. It reuses M3's recorded claim and completion rollback evidence above; those fault checks were not repeated in Task 1.
+
+### Limitations and why
+
+Keep this section current as M4 work changes behavior or supplies evidence. Each later M4 task handoff must include a short "Limitations and why" section describing the remaining boundaries.
+
+- **Unused worker capacity after a lost claim.** `claimNext()` selects one candidate and returns empty if its guarded update loses. Another eligible job, J2, can remain waiting even when B has capacity. Task 2 must use this baseline to decide whether `SKIP LOCKED` justifies a PostgreSQL-specific query; the strategy decision remains open.
+- **Two-job capacity and due-retry numbering are unverified across workers.** One fresh job cannot establish either behavior. Task 3 will exercise those cases, using the existing M3 rollback evidence rather than repeating it without a new reason.
+- **Duplicate external effects remain possible.** One receiver POST establishes the count for this successful attempt. A receiver can still act before the worker observes a timeout, and a later retry can repeat the effect. Receiver idempotency requires a separate design.
+- **A crash or failed completion can strand work.** After claim commits, a job can remain `RUNNING` with an open attempt; polling skips it even after restart. Recovery must decide whether to redeliver when the receiver may already have acted. Carry this decision forward without assigning it a milestone number.
+- **Crucial: throughput and fairness have not been measured.** Debugger coordination demonstrates contention correctness, but provides no evidence of processing rate, work distribution, or starvation under load. A deliberate measurement method is required during M4. Selecting the method, workload, and interpretation criteria, then recording measurements, remains open; see the [M4 measurement requirement](docs/ROADMAP.md#required-throughput-and-fairness-measurement).
+
+### Next decision
+
+Review the Task 1 baseline, then choose the claim strategy in Task 2. Throughput and fairness measurement remains required work alongside the remaining functional checks and developer ownership exercise. Developer Git review remains pending.
