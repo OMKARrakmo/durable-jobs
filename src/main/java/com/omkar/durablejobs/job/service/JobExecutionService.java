@@ -17,7 +17,6 @@ import com.omkar.durablejobs.webhook.DeliveryResult;
 import com.omkar.durablejobs.worker.RetryPolicy;
 import com.omkar.durablejobs.worker.RetryProperties;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +33,7 @@ public class JobExecutionService {
     public Optional<ClaimedJob> claimNext() {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         List<ClaimCandidateView> result =
-                repository.findClaimCandidates(now, PageRequest.of(0, 1));
+                repository.findClaimCandidatesForUpdate(now);
 
         if (result.isEmpty()) {
             return Optional.empty();

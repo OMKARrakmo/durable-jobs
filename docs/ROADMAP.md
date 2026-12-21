@@ -16,8 +16,8 @@ M3 is accepted for a single worker based on [developer verification](../CURRENT.
 ### M4 progress
 
 - **Task 1 complete:** demonstrate the existing claim race with two independent JVMs and explicit PostgreSQL blocker evidence. The developer-reported results are recorded in [CURRENT.md](../CURRENT.md#developer-verification-task-1).
-- **Task 2 pending:** choose the claim strategy, including whether avoiding unused capacity after a lost claim justifies PostgreSQL-specific `SKIP LOCKED` SQL.
-- **Task 3 pending:** verify two-job capacity and due-retry attempt numbering across workers. Reuse M3's recorded rollback evidence unless a changed behavior requires another check.
+- **Task 2 implemented and focused check verified; developer diff review pending:** use the selected PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` query so B can commit J2 while A holds J1's claim lock. See [developer verification](../CURRENT.md#developer-verification-task-2) and [ADR 0004](decisions/0004-m4-skip-locked-claiming.md).
+- **Task 3 pending:** run the full one-job repeat, check capacity during HTTP, and verify due-retry timing boundaries and attempt numbering through the native selection. Reuse M3's recorded rollback evidence unless a changed behavior requires another check.
 - **Throughput and fairness measurement pending and required:** choose a method and record the results as described below.
 
 The [current limitations](../CURRENT.md#limitations-and-why) own the remaining operational boundaries and must be revised as implementation or evidence changes. Later M4 task handoffs must include "Limitations and why". Crash recovery and receiver idempotency remain separate design decisions without a milestone assignment here.

@@ -37,7 +37,7 @@ M4 builds on this single-worker evidence. Current limitations and the next decis
 
 ## M4: concurrent workers
 
-Task 1's baseline contention experiment is verified by developer-performed IntelliJ debugging, PostgreSQL queries, and a temporary loopback JShell receiver. The inspected source matched commit `d86ffc3fcdee753a3312fe3cf8ff711faba3c40b`. M4 is still in progress; this baseline does not select the claim strategy.
+Tasks 1 and 2 have developer-performed PostgreSQL verification. Task 1 established the original contention behavior; Task 2 implements the developer-selected PostgreSQL `FOR UPDATE SKIP LOCKED` strategy. M4 remains in progress. See the [claim-strategy decision](docs/decisions/0004-m4-skip-locked-claiming.md).
 
 ### Developer verification: Task 1
 
@@ -54,16 +54,32 @@ The developer used the separate local database `durable_jobs_claim_check` and tw
 
 The experiment establishes this controlled interleaving. It reuses M3's recorded claim and completion rollback evidence above; those fault checks were not repeated in Task 1.
 
+### Developer verification: Task 2
+
+The checkout matched reviewed commit `46bdb255a9790abe294d6b3694382639562a9aac` before edits. On the isolated branch `m4-task2-skip-locked`, native `JobRepository.findClaimCandidatesForUpdate(now)` replaces the paged JPQL selection. It locks at most one eligible unlocked candidate using the existing timestamp/UUID ordering and casts the JSONB payload to text for `ClaimCandidateView.getPayload()`. The existing guarded update, saved budget, attempt numbering, open-attempt insertion, and separate completion remain intact.
+
+The developer reported `BUILD SUCCESS` from `.\mvnw.cmd -DskipTests compile`, then performed the focused check with two independent JVMs against `durable_jobs_claim_check`:
+
+| Observation | Developer-reported result |
+|---|---|
+| Seeded jobs | J1: `14e345ac-643b-4916-b71f-a984f4b46b65`; J2: `9da5c214-2809-457d-ae9d-1884cb5159a1`, submitted in that order with polling disabled. |
+| A's pause | A remained before `claimIfEligible()` after the locking SELECT selected J1. |
+| B's progress | B reached the worker's breakpoint before HTTP while A stayed paused. |
+| Committed state | A separate autocommit session saw J1 `QUEUED`, null budget, and zero attempts; J2 `RUNNING`, budget 3, and one open attempt numbered 1. J2's attempt ID was `00566fd8-e497-42e6-97d8-a1bd8c62d5df`. |
+| J1 lock probe | `SELECT ... FOR UPDATE NOWAIT` for J1 failed with `could not obtain lock on row in relation "jobs"`, confirming J1 remained locked while J2's claim was committed. |
+
+This verifies the selected behavior: B can commit J2 in the same poll while A still holds J1's claim lock. The developer explained skipping locked rows and the inclusive due-time predicate. M3's claim/completion rollback evidence is reused; no additional application fault was introduced. The full ownership exercise remains open.
+
 ### Limitations and why
 
 Keep this section current as M4 work changes behavior or supplies evidence. Each later M4 task handoff must include a short "Limitations and why" section describing the remaining boundaries.
 
-- **Unused worker capacity after a lost claim.** `claimNext()` selects one candidate and returns empty if its guarded update loses. Another eligible job, J2, can remain waiting even when B has capacity. Task 2 must use this baseline to decide whether `SKIP LOCKED` justifies a PostgreSQL-specific query; the strategy decision remains open.
-- **Two-job capacity and due-retry numbering are unverified across workers.** One fresh job cannot establish either behavior. Task 3 will exercise those cases, using the existing M3 rollback evidence rather than repeating it without a new reason.
+- **Locked first candidate: focused limitation resolved.** Task 2 verified that B commits eligible J2 while A holds J1's lock. Selection is now PostgreSQL-specific and orders available candidates rather than guaranteeing strict global FIFO. The all-eligible-rows-locked case still needs the full one-job repeat in Task 3.
+- **Capacity during HTTP and due-retry behavior remain unverified for the new selection.** The Task 2 check stopped before HTTP; it does not demonstrate capacity while delivery is in progress or due-retry numbering and timing boundaries through the native query. Task 3 covers those cases and the full one-job repeat, using existing M3 rollback evidence rather than repeating it without a new reason.
 - **Duplicate external effects remain possible.** One receiver POST establishes the count for this successful attempt. A receiver can still act before the worker observes a timeout, and a later retry can repeat the effect. Receiver idempotency requires a separate design.
 - **A crash or failed completion can strand work.** After claim commits, a job can remain `RUNNING` with an open attempt; polling skips it even after restart. Recovery must decide whether to redeliver when the receiver may already have acted. Carry this decision forward without assigning it a milestone number.
 - **Crucial: throughput and fairness have not been measured.** Debugger coordination demonstrates contention correctness, but provides no evidence of processing rate, work distribution, or starvation under load. A deliberate measurement method is required during M4. Selecting the method, workload, and interpretation criteria, then recording measurements, remains open; see the [M4 measurement requirement](docs/ROADMAP.md#required-throughput-and-fairness-measurement).
 
 ### Next decision
 
-Review the Task 1 baseline, then choose the claim strategy in Task 2. Throughput and fairness measurement remains required work alongside the remaining functional checks and developer ownership exercise. Developer Git review remains pending.
+Review the Task 2 diff and focused verification before proceeding to Task 3. Throughput and fairness measurement remains required; the developer retains the decision on its method and criteria. The remaining functional checks and developer ownership exercise are open. Developer Git review and commits remain pending.

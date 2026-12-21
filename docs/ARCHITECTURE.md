@@ -2,7 +2,7 @@
 
 ## Foundation and ownership
 
-One Java 21 / Spring Boot process connects to PostgreSQL. Flyway owns versioned migrations; Hibernate validates mappings. Applied migrations stay intact. [README](../README.md) owns setup, shipped settings, and database-test instructions; [CURRENT.md](../CURRENT.md) summarizes verified outcomes.
+Each Java 21 / Spring Boot process connects to the same PostgreSQL database. Flyway owns versioned migrations; Hibernate validates mappings. Applied migrations stay intact. [README](../README.md) owns setup, shipped settings, and database-test instructions; [CURRENT.md](../CURRENT.md) summarizes verified outcomes.
 
 Under com.omkar.durablejobs, job/controller and job/dto own HTTP records and responses. job/service/impl/JobServiceImpl validates and maps submissions. job/entity and job/repository own persistence; job/service/JobExecutionService owns execution transactions. worker/JobWorker coordinates delivery; webhook/WebhookClient and WebhookProperties own outbound HTTP and bound settings. common/exception owns safe API errors. Dependencies use constructor injection.
 
@@ -14,9 +14,13 @@ Submission commits before the controller constructs the 202 response. See the [A
 
 ## Claim transaction
 
-When enabled, `JobWorker` uses fixed-delay scheduling and calls `JobExecutionService.claimNext` once per poll. An empty result ends the poll. Claim captures one UTC time truncated to microseconds and passes it to both JPQL queries. Selection includes `QUEUED` jobs and `RETRY_WAIT` jobs due at or before that time. It requests one ID/payload projection with `PageRequest.of(0, 1)`, ordered by `createdAt` for queued jobs or `nextAttemptAt` for waiting jobs, then UUID.
+When enabled, `JobWorker` uses fixed-delay scheduling and calls transactional `JobExecutionService.claimNext` once per poll. An empty result ends the poll. Claim captures one UTC time truncated to microseconds and passes it to native `JobRepository.findClaimCandidatesForUpdate` and the guarded JPQL update. Selection includes `QUEUED` jobs and `RETRY_WAIT` jobs with `next_attempt_at <= :now`. It orders by `created_at` for queued jobs or `next_attempt_at` for waiting jobs, then UUID, and uses `LIMIT 1 FOR UPDATE SKIP LOCKED` to select and lock at most one available candidate. The query casts `payload` from JSONB to text and aliases the returned columns as `id` and `payload` for `ClaimCandidateView`.
+
+A conflicting row lock causes selection to skip that candidate and consider the next eligible row. If no eligible unlocked candidate is available, selection returns an empty list. Ordering applies to available candidates; it does not guarantee strict global FIFO or fairness. `SKIP LOCKED` skips conflicting row locks, but does not eliminate waits for table-level locks. [ADR 0004](decisions/0004-m4-skip-locked-claiming.md) records the PostgreSQL-specific choice.
 
 The guarded update targets that UUID with the same eligibility rule. Success sets `RUNNING`, clears the due time, and uses `coalesce` to freeze the configured budget only when no budget is saved. The bulk update clears the persistence context, so the service reloads the job and saved budget. It derives the next one-based attempt number from the highest saved attempt number and inserts an open attempt with the captured claim time in the same transaction. Zero updated rows returns empty before attempt insertion. The immutable `ClaimedJob` carries job ID, payload, attempt ID, attempt number, and saved budget.
+
+The SELECT's row lock remains held until the enclosing claim transaction commits or rolls back; flushing or clearing the persistence context does not release it. If attempt insertion fails, the claim update and attempted insertion roll back together and the lock is released. On success, the Spring transaction interceptor commits before returning the claim to `JobWorker`.
 
 ## Outbound HTTP
 
@@ -42,4 +46,4 @@ PostgreSQL retains committed `RETRY_WAIT` jobs, their due times and saved budget
 
 A job interrupted after claim commits and before completion commits may stay `RUNNING` with an open attempt. The eligibility query skips `RUNNING` jobs, including after restart. A receiver may process a POST before a retryable error or timeout reaches the worker. A later attempt can deliver the same payload again, so the receiver may observe duplicate delivery.
 
-M3 uses one worker with one synchronous delivery at a time. [CURRENT.md](../CURRENT.md) records the observed behavior and operational limits. The [roadmap](ROADMAP.md) owns concurrent claiming and future recovery work. [ADR 0001](decisions/0001-postgresql-as-queue.md) records the storage choice.
+Each worker performs one synchronous delivery at a time. [CURRENT.md](../CURRENT.md) records the focused concurrent-claim observations and remaining operational limits. The [roadmap](ROADMAP.md) owns the remaining M4 verification and measurement work. Recovery and receiver idempotency remain separate design questions. [ADR 0001](decisions/0001-postgresql-as-queue.md) records the storage choice.

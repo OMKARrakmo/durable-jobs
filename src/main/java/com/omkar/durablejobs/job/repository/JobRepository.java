@@ -6,7 +6,6 @@ import java.util.UUID;
 
 import com.omkar.durablejobs.job.entity.Job;
 import com.omkar.durablejobs.common.enums.JobStatus;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -20,19 +19,21 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
         String getPayload();
     }
 
-    @Query("""
-            select j.id as id, j.payload as payload
-            from Job j
-            where (j.status = QUEUED)
-               OR (j.status = RETRY_WAIT AND j.nextAttemptAt <= :now)
+    @Query(value = """
+            select j.id as id, cast(j.payload as text) as payload
+            from jobs j
+            where j.status = 'QUEUED'
+               or (j.status = 'RETRY_WAIT' and j.next_attempt_at <= :now)
             order by
-                case when j.status = QUEUED
-                     then j.createdAt
-                     else j.nextAttemptAt
+                case when j.status = 'QUEUED'
+                     then j.created_at
+                     else j.next_attempt_at
                 end asc,
                 j.id asc
-            """)
-    List<ClaimCandidateView> findClaimCandidates(@Param("now") Instant now, Pageable pageable);
+            limit 1
+            for update skip locked
+            """, nativeQuery = true)
+    List<ClaimCandidateView> findClaimCandidatesForUpdate(@Param("now") Instant now);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
