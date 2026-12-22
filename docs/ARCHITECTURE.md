@@ -32,6 +32,8 @@ The claim proxy commits before the nontransactional `JobWorker` calls `WebhookCl
 
 A 2xx response produces `SUCCEEDED`. HTTP 408, 429, 500, 502, 503, and 504 produce `RETRYABLE_FAILURE`. Other HTTP responses produce `PERMANENT_FAILURE`. The client also classifies transport failures, including timeouts and connection refusal as retryable. `DeliveryResult` carries the outcome, optional HTTP status, and optional safe reason code. The client discards response bodies and logs no payloads, bodies, or exceptions.
 
+Unexpected runtime exceptions escape `WebhookClient.deliver` rather than becoming receiver outcomes. `JobWorker` catches them at the delivery boundary, logs the job ID, attempt ID, attempt number, execution stage, and exception type, then ends the poll. It logs no payload, exception message, or stack trace. It does not call completion or schedule a retry: the committed job remains `RUNNING` with an open attempt, and the receiver may already have acted. Recovery of this state remains future work.
+
 ## Completion transaction
 
 Immediately after delivery returns, the worker samples the finish time from the UTC `Clock` and calls `JobExecutionService.complete` in a separate transaction. `RetryPolicy` uses the outcome, one-based attempt number, saved budget, and finish time. Success produces `SUCCEEDED`, including on the final allowed attempt. Permanent failure or exhausted retryable failure produces `FAILED`. A retryable failure with attempts remaining produces `RETRY_WAIT` and a due time calculated from the finish time using capped exponential backoff.

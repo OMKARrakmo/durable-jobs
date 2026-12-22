@@ -46,6 +46,10 @@ Capacity verification used an explicit ten-minute receiver gate and a temporary 
 
 Retry boundary control changed only the invocation's local `now` in the debugger; it did not change the system clock. After an accidental uncontrolled poll recorded a connection-failure attempt, an experiment-only fixture reset removed that attempt and restored the genuine post-503 checkpoint before repeating the boundary checks. The original attempt 1 and due time were retained. This verifies inclusive native selection and saved attempt numbering/budget, not scheduler punctuality or elapsed HTTP duration. M3's rollback evidence was reused without introducing another deliberate fault.
 
+### Unexpected delivery exception logging
+
+`JobWorker` now catches unexpected delivery runtime exceptions and logs safe job/attempt identifiers, the execution stage, and exception type before ending the poll. It leaves the committed job `RUNNING` and its attempt open; it does not infer a receiver outcome or retry. See [architecture](docs/ARCHITECTURE.md#outbound-http).
+
 ### Developer ownership
 
 M3 supplies the isolated fault-debugging evidence. During guided M4 review, the developer identified the worker/service/repository flow, explained that claim commit precedes HTTP, and identified worker crashes, database failures, and repeated webhook effects as risks. Locking, retry eligibility, and the distinction between stranded work and later duplicate effects needed clarification; the complete flow/key-class explanation remains partial.
@@ -54,7 +58,7 @@ The focused source modification with an end-to-end submission/retry run and unde
 
 ### Limitations and why
 
-- A crash or failed completion can strand a job in `RUNNING` with an open attempt because selection excludes that state. Restart alone does not recover it.
+- A crash, unexpected delivery exception, or failed completion can strand a job in `RUNNING` with an open attempt because selection excludes that state. Restart alone does not recover it.
 - Exclusive claiming of an attempt does not ensure exactly-once receiver effects. A receiver can act before a response is lost or times out; a later retry can repeat the effect.
 - The controlled debugger checks do not measure throughput or fairness. Available-row ordering does not guarantee global FIFO; table-level locks can still cause waits. See [architecture](docs/ARCHITECTURE.md#claim-transaction).
 - Recovery, receiver idempotency, and measurement remain [future work](docs/ROADMAP.md#later-milestones), outside M4 functional acceptance.

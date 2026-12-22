@@ -38,8 +38,15 @@ public class JobWorker {
             return;
         }
 
-         ClaimedJob job = claim.get();
-        DeliveryResult delivery = webhookClient.deliver(job.payload());
+        ClaimedJob job = claim.get();
+        DeliveryResult delivery;
+        try {
+            delivery = webhookClient.deliver(job.payload());
+        } catch (RuntimeException exception) {
+            log.error("Job id={} attemptId={} attemptNumber={} execution=failed stage=delivery errorType={}",
+                    job.id(), job.attemptId(), job.attemptNumber(), exception.getClass().getSimpleName());
+            return;
+        }
         Instant finishedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
 
         try {
