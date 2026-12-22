@@ -6,8 +6,10 @@ import com.omkar.durablejobs.job.dto.CreateJobRequest;
 import com.omkar.durablejobs.job.dto.JobResponse;
 import com.omkar.durablejobs.job.service.JobService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/jobs")
@@ -29,10 +31,10 @@ public class JobController {
         try {
             uuid = UUID.fromString(id);
         } catch (IllegalArgumentException exception) {
-            throw new jakarta.validation.ValidationException("Invalid UUID");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid UUID");
         }
         if (!uuid.toString().equalsIgnoreCase(id)) {
-            throw new jakarta.validation.ValidationException("Invalid UUID");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid UUID");
         }
         return ResponseEntity.ok(service.getById(uuid));
     }

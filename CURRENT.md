@@ -50,6 +50,10 @@ Retry boundary control changed only the invocation's local `now` in the debugger
 
 `JobWorker` now catches unexpected delivery runtime exceptions and logs safe job/attempt identifiers, the execution stage, and exception type before ending the poll. It leaves the committed job `RUNNING` and its attempt open; it does not infer a receiver outcome or retry. See [architecture](docs/ARCHITECTURE.md#outbound-http).
 
+### HTTP error responses
+
+`GlobalExceptionHandler` uses explicit handlers for validation/read/type errors (400), missing jobs (404), and other exceptions (500). A narrow compatibility handler keeps the existing controller/service `ResponseStatusException(BAD_REQUEST)` input rejections at 400 without changing those classes. The advice no longer extends `ResponseEntityExceptionHandler`; unlisted MVC exceptions can reach 500, and the entire validation-exception hierarchy maps to 400. See the [API error contract](docs/API.md#errors). Developer compilation and manual Postman verification remain pending.
+
 ### Developer ownership
 
 M3 supplies the isolated fault-debugging evidence. During guided M4 review, the developer identified the worker/service/repository flow, explained that claim commit precedes HTTP, and identified worker crashes, database failures, and repeated webhook effects as risks. Locking, retry eligibility, and the distinction between stranded work and later duplicate effects needed clarification; the complete flow/key-class explanation remains partial.

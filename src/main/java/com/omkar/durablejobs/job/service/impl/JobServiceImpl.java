@@ -11,8 +11,10 @@ import com.omkar.durablejobs.job.entity.Job;
 import com.omkar.durablejobs.job.repository.JobRepository;
 import com.omkar.durablejobs.job.service.JobService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,12 +30,12 @@ public class JobServiceImpl implements JobService {
     @Transactional
     public JobResponse create(CreateJobRequest request) {
         if (request == null || request.payload() == null || !request.payload().isObject()) {
-            throw new jakarta.validation.ValidationException("Payload must be a JSON object");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payload must be a JSON object");
         }
         String payload = jsonMapper.writer().without(SerializationFeature.INDENT_OUTPUT)
                 .writeValueAsString(request.payload());
         if (payload.getBytes(StandardCharsets.UTF_8).length > MAX_PAYLOAD_BYTES) {
-            throw new jakarta.validation.ValidationException("Payload exceeds 65536 UTF-8 bytes");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payload exceeds 65536 UTF-8 bytes");
         }
         Job saved = repository.save(new Job(payload, Instant.now().truncatedTo(ChronoUnit.MICROS)));
         return toResponse(saved);

@@ -38,4 +38,8 @@ Error bodies contain numeric status and a safe message:
 | 404 | `Job not found: <UUID>` | No row for a valid UUID; ID is shown in canonical lowercase |
 | 500 | Internal server error | Unexpected error, including failed submission commit |
 
+`GlobalExceptionHandler` explicitly maps `ValidationException`, unreadable request bodies, and argument type mismatches to 400. This includes the entire `ValidationException` hierarchy. The controller and service's existing `ResponseStatusException` input rejections also map to 400. `JobNotFoundException` maps to 404; other exceptions handled by the advice map to 500.
+
+The advice does not preserve Spring MVC's status codes and headers for unlisted framework errors. Unsupported methods, unsupported content types, and missing-route exceptions can therefore reach the generic 500 handler. A client that rejects JSON may receive an error response without the JSON body.
+
 Error responses omit raw payloads and database exception details. Worker delivery outcomes update the job independently of the submission response. See [restart and failure limits](ARCHITECTURE.md#restart-and-failure-limits).
