@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @EnabledIfEnvironmentVariable(named = "RUN_DB_TESTS", matches = "true")
 @SpringBootTest(properties = {
+		"durable-jobs.worker.enabled=false",
 		"spring.datasource.url=jdbc:postgresql://localhost:5432/durable_jobs_test",
 		"spring.datasource.username=${TEST_DB_USER}",
 		"spring.datasource.password=${TEST_DB_PASSWORD}"
