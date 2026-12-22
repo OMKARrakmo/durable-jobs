@@ -7,7 +7,7 @@ import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "durable-jobs.webhook")
-public record WebhookProperties(URI receiverUrl, Duration connectTimeout, Duration readTimeout) {
+public record WebhookProperties(URI receiverUrl, Duration connectTimeout, Duration exchangeTimeout) {
 
     public WebhookProperties {
         Objects.requireNonNull(receiverUrl, "Webhook receiver URL is required");
@@ -19,7 +19,7 @@ public record WebhookProperties(URI receiverUrl, Duration connectTimeout, Durati
             throw new IllegalArgumentException("Webhook receiver URL must include a host");
         }
         requirePositive(connectTimeout, "Webhook connect timeout");
-        requirePositive(readTimeout, "Webhook read timeout");
+        requirePositive(exchangeTimeout, "Webhook exchange timeout");
     }
 
     private static void requirePositive(Duration timeout, String name) {

@@ -1,6 +1,6 @@
 # Durable Jobs
 
-A Java 21 / Spring Boot project for durable webhook delivery. It implements submission, lookup, and a single scheduled worker with retry scheduling and attempt history. See [CURRENT.md](CURRENT.md) for verified outcomes, operational limits, and the next decision.
+A Java 21 / Spring Boot project for durable webhook delivery. It implements submission, lookup, and one synchronous scheduled worker per application process, with retry scheduling and attempt history. Independent processes share PostgreSQL for claiming work. See [CURRENT.md](CURRENT.md) for verified outcomes, operational limits, and the next decision.
 
 ## Run locally
 
@@ -14,13 +14,13 @@ CREATE DATABASE durable_jobs OWNER durable_jobs_local;
 
 In the launching environment or IntelliJ run configuration, set `DB_USER=durable_jobs_local` and set `DB_PASSWORD` to the password you chose for that role. Set `DB_URL` if your database address differs from the default below. The [.env.example](.env.example) selects the role above. The .env import in application.properties is commented out, so creating .env alone does not configure the app.
 
-From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile` and look for `BUILD SUCCESS`. The checked-in settings enable the worker at startup and wait one hour after each poll before the next one. For a submission and lookup check, start the app with the worker disabled.
+From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile` and look for `BUILD SUCCESS`. The current settings enable the worker at startup and wait ten seconds after each poll before the next one. For a submission and lookup check, start the app with the worker disabled.
 
 ```powershell
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--durable-jobs.worker.enabled=false"
 ```
 
-In IntelliJ, put `--durable-jobs.worker.enabled=false` in Program arguments for the same setup. Look for the startup log reporting port 8080. A [valid submission](docs/API.md#submission) returns `202` with a `Location` header. With the worker disabled, a GET to that location returns the same job in `QUEUED`.
+In IntelliJ, put `--durable-jobs.worker.enabled=false` in Program arguments for the same setup. The app listens on `127.0.0.1:8080`. A [valid submission](docs/API.md#submission) returns `202` with a `Location` header. With the worker disabled, a GET to that location returns the same job in `QUEUED`.
 
 To exercise delivery, start a separate receiver at `http://127.0.0.1:8081/webhook`. Restart the app with the worker enabled and shorten the polling delay for a local retry check.
 
@@ -42,14 +42,14 @@ These values are from [application.properties](src/main/resources/application.pr
 | DB_PASSWORD | Required; no default |
 | durable-jobs.webhook.receiver-url | http://127.0.0.1:8081/webhook |
 | durable-jobs.webhook.connect-timeout | 3s |
-| durable-jobs.webhook.read-timeout | 6s |
+| durable-jobs.webhook.exchange-timeout | 6s |
 | durable-jobs.worker.enabled | true |
-| durable-jobs.worker.poll-delay | 1h fixed delay after each poll finishes |
+| durable-jobs.worker.poll-delay | 10s fixed delay after each poll finishes |
 | durable-jobs.retry.max-attempts | 3 total attempts, saved on first claim |
 | durable-jobs.retry.initial-delay | 5s |
 | durable-jobs.retry.max-delay | 60s |
 
-The read timeout bounds the exchange, including connection time and response-body consumption. Flyway is enabled, Hibernate validates mappings, and open-in-view is disabled. SQL printing and formatting are enabled. The Hibernate, JPA, transaction, and PostgreSQL logger categories are set to `OFF`.
+The exchange timeout bounds the exchange, including connection time and response-body consumption. Flyway is enabled, Hibernate validates mappings, and open-in-view is disabled. SQL printing and formatting are enabled. The Hibernate, JPA, transaction, and PostgreSQL logger categories are set to `OFF`.
 
 ## Database tests
 

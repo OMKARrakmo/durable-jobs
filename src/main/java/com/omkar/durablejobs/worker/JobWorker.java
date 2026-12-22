@@ -38,7 +38,7 @@ public class JobWorker {
             return;
         }
 
-        ClaimedJob job = claim.get();
+         ClaimedJob job = claim.get();
         DeliveryResult delivery = webhookClient.deliver(job.payload());
         Instant finishedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
 

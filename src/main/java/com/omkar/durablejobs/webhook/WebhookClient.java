@@ -55,7 +55,7 @@ public class WebhookClient {
         try {
             // Bound the whole response, including a body that stalls after headers arrive.
             HttpResponse<Void> response = responseFuture.get(
-                    properties.readTimeout().toNanos(), TimeUnit.NANOSECONDS);
+                    properties.exchangeTimeout().toNanos(), TimeUnit.NANOSECONDS);
             return classifyResponse(response.statusCode());
         } catch (TimeoutException exception) {
             responseFuture.cancel(true);

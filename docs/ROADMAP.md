@@ -11,26 +11,22 @@ Foundation review and explicit developer approval precede M1. Work one approved 
 
 M1 is accepted based on developer reports. M2 implementation is complete. The [M2 ADR](decisions/0003-m2-execution-transaction-boundaries.md) records the shipped transaction design.
 
-M3 is accepted for a single worker based on [developer verification](../CURRENT.md#developer-verification). The [M3 ADR](decisions/0002-m3-execution-timing-and-history.md) records the timing and history design. M4 is in progress.
+M3 is accepted for a single worker based on [developer verification](../CURRENT.md#developer-verification). The [M3 ADR](decisions/0002-m3-execution-timing-and-history.md) records the timing and history design. M4 functional acceptance is complete; merge readiness remains pending [developer ownership evidence](../CURRENT.md#developer-ownership).
 
 ### M4 progress
 
 - **Task 1 complete:** demonstrate the existing claim race with two independent JVMs and explicit PostgreSQL blocker evidence. The developer-reported results are recorded in [CURRENT.md](../CURRENT.md#developer-verification-task-1).
-- **Task 2 implemented and focused check verified; developer diff review pending:** use the selected PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` query so B can commit J2 while A holds J1's claim lock. See [developer verification](../CURRENT.md#developer-verification-task-2) and [ADR 0004](decisions/0004-m4-skip-locked-claiming.md).
-- **Task 3 pending:** run the full one-job repeat, check capacity during HTTP, and verify due-retry timing boundaries and attempt numbering through the native selection. Reuse M3's recorded rollback evidence unless a changed behavior requires another check.
+- **Task 2 complete and diff reviewed:** the selected PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED` query lets B commit J2 while A holds J1's claim lock. See [developer verification](../CURRENT.md#developer-verification-task-2) and [ADR 0004](decisions/0004-m4-skip-locked-claiming.md).
+- **Task 3 complete:** developer-performed one-job overlap, capacity during HTTP, and native retry-boundary checks passed. [CURRENT.md](../CURRENT.md#developer-verification-task-3) owns the observations and fixture details. M3's recorded rollback evidence is reused.
+- **Task 4 functional closeout complete:** documentation reflects the reported results. Ownership review is partial and remains separate from functional acceptance; see [pending evidence](../CURRENT.md#developer-ownership). Git review and commits remain the developer's decision.
 
-The [current limitations](../CURRENT.md#limitations-and-why) own the remaining operational boundaries and must be revised as implementation or evidence changes. Later M4 task handoffs must include "Limitations and why", distinguishing remaining M4 checks from work deferred to later milestones. Idempotency, recovery, and throughput/fairness measurement are outside M4 acceptance.
+The [current limitations](../CURRENT.md#limitations-and-why) own the operational boundaries and must be revised as implementation or evidence changes. Idempotency, recovery, and throughput/fairness measurement are outside M4 functional acceptance. The unnumbered recovery handoff question is carried in [CURRENT.md](../CURRENT.md#next-decision).
 
 ### Developer ownership exercise during M4
 
-During M4, the developer completes the ownership exercise in a separate branch or worktree:
+Before marking a feature ready to merge, retain evidence of the developer's explanation of the flow, key classes, transaction boundaries, existing tests, and three failure cases. Also retain a focused source modification and its complete run from submission through persistence, claim, HTTP, retry history, and final outcome, plus diagnosis and correction of an isolated deliberate fault.
 
-1. Make one small, focused code change.
-2. Run the complete flow from submission through persistence, claim, webhook delivery, retry history, and the final outcome.
-3. Intentionally introduce a failure scenario in that branch only.
-4. Diagnose the failure, handle it, and re-run the flow until the expected behaviour is restored.
-
-Before merge, the developer explains the job flow, key classes, transaction boundaries, and existing tests, and identifies three failure cases. Keep intentional faults opt-in and isolated from `main`. [CURRENT.md](../CURRENT.md#developer-ownership) tracks evidence for the exercise.
+M3 already supplies the fault-debugging evidence. Intentional faults remain opt-in and confined to a separate branch or worktree. [CURRENT.md](../CURRENT.md#developer-ownership) tracks the recorded and pending evidence separately from functional acceptance.
 
 ## Later milestones
 

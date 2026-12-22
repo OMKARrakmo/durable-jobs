@@ -1,6 +1,6 @@
 # 0004 M4 PostgreSQL SKIP LOCKED claiming
 
-**Status:** Accepted by the developer for M4 Task 2. Implemented with focused developer-performed PostgreSQL verification; broader M4 verification remains pending.
+**Status:** Accepted by the developer for M4 Task 2. Implemented; M4 functional verification is complete based on developer-performed PostgreSQL checks.
 
 ## Context
 
@@ -22,8 +22,8 @@ Selection runs inside the existing `JobExecutionService.claimNext()` transaction
 
 Candidate selection now depends on PostgreSQL SQL and locking semantics. It preserves ordering among eligible available candidates, but can bypass an earlier locked job and provides no strict global FIFO or fairness guarantee. `SKIP LOCKED` concerns row locks; table-level locks can still cause waits. Claiming at most one job per poll preserves the existing synchronous execution model.
 
-This decision adds no schema changes, recovery, leases, idempotency, or production metrics. The full one-job repeat, capacity during HTTP, and due-retry checks belong to Task 3. Idempotency, recovery, and throughput/fairness measurement belong to later milestones and do not block M4 acceptance. Measurement method and criteria remain the developer's decision.
+This decision adds no schema changes, recovery, leases, idempotency, or production metrics. Idempotency, recovery, and throughput/fairness measurement belong to later milestones and do not block M4 functional acceptance. Measurement method and criteria remain the developer's decision.
 
 ## Verification
 
-[CURRENT.md](../../CURRENT.md#developer-verification-task-2) owns the developer-reported compile and focused PostgreSQL evidence. M3's documented rollback evidence is reused. The developer's explanation of skipped rows and inclusive retry eligibility supplies partial understanding evidence; the full ownership exercise and Git review remain open.
+[CURRENT.md](../../CURRENT.md#m4-concurrent-workers) owns the developer-reported compile and PostgreSQL observations of claim contention, capacity while HTTP is in progress, and retry timing boundaries. M3's documented rollback evidence is reused. [Developer ownership evidence](../../CURRENT.md#developer-ownership) remains a separate requirement before marking the feature ready to merge. Git review and commits remain the developer's decision.
