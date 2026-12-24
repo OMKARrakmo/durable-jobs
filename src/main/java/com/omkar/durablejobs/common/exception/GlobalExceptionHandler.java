@@ -3,10 +3,12 @@ package com.omkar.durablejobs.common.exception;
 import java.sql.SQLException;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ValidationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -51,5 +53,13 @@ public class GlobalExceptionHandler {
                 sqlState);
         return ResponseEntity.internalServerError().body(new ErrorResponse(500, "Internal server error"));
     }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> invalidMethod(HttpRequestMethodNotSupportedException exception, HttpServletResponse response) {
+        response.setHeader("Allow", String.join(", ", exception.getSupportedMethods()));
+
+        return ResponseEntity.status(405).body(new ErrorResponse(405, "Method not allowed"));
+    }
+
 }
 
