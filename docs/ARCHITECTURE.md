@@ -2,7 +2,7 @@
 
 ## Foundation and ownership
 
-Each Java 21 / Spring Boot process connects to the same PostgreSQL database. Flyway owns versioned migrations; Hibernate validates mappings. Applied migrations stay intact. [README](../README.md) owns setup, shipped settings, and database-test instructions; [CURRENT.md](../CURRENT.md) summarizes verified outcomes.
+Java 21 / Spring Boot sender processes share a PostgreSQL jobs database. The local reference receiver uses a separate PostgreSQL database. Flyway owns versioned migrations and Hibernate validates mappings. Applied migrations stay intact. [README](../README.md) owns setup, shipped settings, and database-test instructions. [CURRENT.md](../CURRENT.md) summarizes verified outcomes.
 
 Under com.omkar.durablejobs, job/controller and job/dto own HTTP records and responses. job/service/impl/JobServiceImpl validates and maps submissions. job/entity and job/repository own persistence; job/service/JobExecutionService owns execution transactions. worker/JobWorker coordinates delivery; webhook/WebhookClient and WebhookProperties own outbound HTTP and bound settings. common/exception owns safe API errors. Dependencies use constructor injection.
 
@@ -28,11 +28,17 @@ The claim proxy commits before the nontransactional `JobWorker` calls `WebhookCl
 
 `WebhookProperties` is constructor-bound to an immutable record and requires an HTTP(S) URL with a host and positive timeouts. The receiver URL comes from operator configuration and can be outside loopback.
 
-`WebhookClient` reuses a JDK `HttpClient` to POST the stored JSON as UTF-8 `application/json`. Redirect following is disabled. The client starts asynchronous I/O and waits for the result, so delivery is synchronous to the worker. The exchange deadline covers response-body consumption. Timeout or interruption cancels the exchange, and interruption restores the thread's interrupt flag.
+`WebhookClient` reuses a JDK `HttpClient` to POST the stored JSON as UTF-8 `application/json`. `JobWorker` passes `ClaimedJob.id()` to `deliver`, and the client uses it for `Idempotency-Key`. Each retry gets its own attempt ID and keeps the original job UUID. Redirect following is disabled. The client starts asynchronous I/O and waits for the result, so delivery is synchronous to the worker. The exchange deadline covers response-body consumption. Timeout or interruption cancels the exchange, and interruption restores the thread's interrupt flag.
 
 A 2xx response produces `SUCCEEDED`. HTTP 408, 429, 500, 502, 503, and 504 produce `RETRYABLE_FAILURE`. Other HTTP responses produce `PERMANENT_FAILURE`. The client also classifies transport failures, including timeouts and connection refusal as retryable. `DeliveryResult` carries the outcome, optional HTTP status, and optional safe reason code. The client discards response bodies and logs no payloads, bodies, or exceptions.
 
 Unexpected runtime exceptions escape `WebhookClient.deliver` rather than becoming receiver outcomes. `JobWorker` catches them at the delivery boundary, logs the job ID, attempt ID, attempt number, execution stage, and exception type, then ends the poll. It logs no payload, exception message, or stack trace. It does not call completion or schedule a retry: the committed job remains `RUNNING` with an open attempt, and the receiver may already have acted. Recovery of this state remains future work.
+
+## Reference receiver
+
+`WebhookController` validates the [webhook header](API.md#webhook-delivery) and passes its UUID to transactional `WebhookReceiptService.receiveOnce`. `WebhookReceiptRepository` inserts the receipt and, on a successful insert, increments `webhook_counter.effect_count` in the same transaction. A duplicate insert affects zero rows and returns without incrementing the counter. If the counter update does not affect exactly one row, the service throws and the transaction rolls back.
+
+After the service returns, the controller logs the event UUID with `applied` or `already-present`. The optional demo delay runs after commit and applies only to `applied`, before HTTP 204. A concurrent duplicate can finish while the first HTTP response is still waiting. [ADR 0005](decisions/0005-receiver-idempotency.md) explains the conflict handling and scope of the guarantee.
 
 ## Completion transaction
 
@@ -48,4 +54,4 @@ PostgreSQL retains committed `RETRY_WAIT` jobs, their due times and saved budget
 
 A job interrupted after claim commits and before completion commits may stay `RUNNING` with an open attempt. The eligibility query skips `RUNNING` jobs, including after restart. A receiver may process a POST before a retryable error or timeout reaches the worker. A later attempt can deliver the same payload again, so the receiver may observe duplicate delivery.
 
-Each worker performs one synchronous delivery at a time. [CURRENT.md](../CURRENT.md) records verified behavior and operational limits. The [roadmap](ROADMAP.md) tracks functional acceptance, developer ownership evidence, and future measurement work. Recovery and receiver idempotency remain separate design questions. [ADR 0001](decisions/0001-postgresql-as-queue.md) records the storage choice.
+Each worker performs one synchronous delivery at a time. Receiver idempotency protects the reference receiver's transactional effect when another delivery occurs. Recovery of a stranded job remains a separate decision tracked in [CURRENT.md](../CURRENT.md#limitations-and-next-decision). [ADR 0001](decisions/0001-postgresql-as-queue.md) records the storage choice.

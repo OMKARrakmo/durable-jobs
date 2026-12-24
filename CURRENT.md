@@ -58,19 +58,34 @@ Retry boundary control changed only the invocation's local `now` in the debugger
 
 M3 supplies the isolated fault-debugging evidence. During guided M4 review, the developer identified the worker/service/repository flow, explained that claim commit precedes HTTP, and identified worker crashes, database failures, and repeated webhook effects as risks. Locking, retry eligibility, and the distinction between stranded work and later duplicate effects needed clarification; the complete flow/key-class explanation remains partial.
 
-The focused source modification with an end-to-end submission/retry run and understanding of the existing automated tests remain pending. Changing `now` in the debugger counts toward boundary verification, not the source-modification requirement. These ownership gaps block marking the feature ready to merge; they do not invalidate the functional observations above. See the [ownership criteria](docs/ROADMAP.md#developer-ownership-exercise-during-m4).
+At M4 closeout, the focused source modification and understanding of the M4 automated tests were pending. The debugger change to `now` supplied retry-boundary verification. The subsequent source-modification evidence is recorded under [receiver ownership](#receiver-ownership). See the [M4 ownership criteria](docs/ROADMAP.md#developer-ownership-exercise-during-m4).
 
-### Limitations and why
+## Receiver idempotency
+
+The developer reported completing the sender and reference receiver builds. Functional acceptance is based on Codex's manual HTTP and PostgreSQL checks on December 24, 2026. The implementation and its scope are recorded in [ADR 0005](docs/decisions/0005-receiver-idempotency.md).
+
+### Manual verification
+
+| Check | Codex-observed result |
+|---|---|
+| First delivery | The job UUID matched one receipt. One finished attempt returned HTTP 204, the counter rose from 2 to 3, and the job reached `SUCCEEDED`. |
+| Exchange timeout and retry | With a 20s receiver delay, 6s exchange timeout, 5s initial retry delay, and 2s poll interval, SQL saw the receipt and counter at 1 while sender attempt 1 was still open and the job was `RUNNING`. The receiver logged `applied` and `already-present` for the same UUID. Attempt 1 finished as `RETRYABLE_FAILURE` with `EXCHANGE_TIMEOUT` and a null HTTP status. Attempt 2 finished with HTTP 204, one receipt, a counter increase from 0 to 1, and final `SUCCEEDED`. |
+| Concurrent duplicates | With the delay off, the debugger suspended only the first request thread at `WebhookReceiptService` line 20, after the insert and before commit. `pg_blocking_pids` showed the second insert waiting on a `transactionid` lock held by the first transaction. After release, both returned 204, with one receipt and a counter increase from 0 to 1. |
+| Separate submissions | Identical JSON produced two job UUIDs and two matching receipts. Both jobs reached `SUCCEEDED` and the counter rose from 3 to 5. |
+| Invalid headers | Missing and malformed `Idempotency-Key` values each returned HTTP 400 with `Invalid request`. Receipt count and counter stayed at 5. |
+
+The timeout and overlap checks used temporary PostgreSQL schemas. Receiver rollback was discussed during ownership review. Codex also packaged both applications with tests skipped.
+
+### Receiver ownership
+
+The developer traced the submission, claim, delivery, and completion flow, then identified the stable job UUID and the new attempt ID on retry. They explained that the competing insert waits and that a waiting request can apply the effect after the first transaction rolls back. Their `WebhookReceiptService.receiveOnce` implementation was exercised in the verified submission and retry flow and counts as the focused source modification. M3 supplies the prior isolated fault-debugging evidence.
+
+The developer identified a stranded `RUNNING` job, a wrong HTTP method at the receiver, and an exchange timeout. The review clarified the observed outcomes, the post-commit visibility of the receipt, and the distinction between a sender request assertion and receiver deduplication. The developer identified when the receipt becomes visible if the delay moves inside the transaction and confirmed the webhook test's header assertion cannot establish the database effect. An independent explanation of the full `WebhookClientTests` coverage remains pending.
+
+## Limitations and next decision
 
 - A crash, unexpected delivery exception, or failed completion can strand a job in `RUNNING` with an open attempt because selection excludes that state. Restart alone does not recover it.
-- Exclusive claiming of an attempt does not ensure exactly-once receiver effects. A receiver can act before a response is lost or times out; a later retry can repeat the effect.
+- Repeat deliveries are possible after a timeout. The reference receiver limits its transactional PostgreSQL effect to one committed application per job UUID while the receipt is retained. Other receivers must implement their own handling of repeat deliveries. See [ADR 0005](docs/decisions/0005-receiver-idempotency.md).
 - The controlled debugger checks do not measure throughput or fairness. Available-row ordering does not guarantee global FIFO; table-level locks can still cause waits. See [architecture](docs/ARCHITECTURE.md#claim-transaction).
-- Recovery, receiver idempotency, and measurement remain [future work](docs/ROADMAP.md#later-milestones), outside M4 functional acceptance.
 
-### Next decision
-
-Review this closeout and the local Git diff. Commits remain the developer's decision; the ownership gaps above remain pending.
-
-Should the engine recover a job left RUNNING with an open attempt after a worker crashes, given that the receiver may already have acted?
-
-Future milestone numbering, ordering, and implementation remain open.
+The next decision is how to recover a job left `RUNNING` with an open attempt after a worker crashes. Leases, claim tokens, submission idempotency, and throughput and fairness measurement remain [deferred](docs/ROADMAP.md#later-milestones).

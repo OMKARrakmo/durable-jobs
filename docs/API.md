@@ -1,6 +1,6 @@
-# Job API
+# Job and webhook API
 
-Submission and lookup keep the same request and response shape through M3. See [CURRENT.md](../CURRENT.md) for acceptance evidence and [README](../README.md#shipped-settings) for listener and worker settings.
+See [README](../README.md#run-locally) for listener and worker settings and [CURRENT.md](../CURRENT.md) for acceptance evidence.
 
 ## Submission
 
@@ -20,13 +20,21 @@ Success returns **202**, `Location: /api/jobs/{id}`, and:
 
 JPA generates the UUID; the application sets createdAt at microsecond precision. The submission transaction commits before the controller builds 202. Acceptance acknowledges persistence, not successful delivery. With the worker enabled, the stored state may advance before the caller performs a GET.
 
+Each accepted submission creates a new job UUID, including repeated submissions of identical JSON.
+
 ## Lookup and execution
 
 GET `/api/jobs/{id}` returns **200** with the same four fields from persistence. `status` can be `QUEUED`, `RUNNING`, `RETRY_WAIT`, `SUCCEEDED`, or `FAILED`. UUID input must use canonical hyphenated form, case insensitive. JSON object field order can vary.
 
 `RETRY_WAIT` means the last delivery attempt failed with a retryable outcome and the job has attempts remaining. The same UUID becomes eligible at its saved due time and can stay in `RETRY_WAIT` until an enabled worker polls and claims it. Lookup continues to return 200. `createdAt` remains the submission time. The response exposes the current status and omits the retry due time, execution timestamps, attempt budget, and attempt history. `SUCCEEDED` and `FAILED` are terminal states.
 
-There is no execution/debug endpoint. The scheduled worker delivers the stored payload object itself, without the job response envelope. [Architecture](ARCHITECTURE.md) describes execution and failure behavior.
+The scheduled worker handles delivery. [Architecture](ARCHITECTURE.md) describes execution and failure behavior.
+
+## Webhook delivery
+
+The sender POSTs the stored JSON payload as `application/json` to its configured receiver URL. `Idempotency-Key` carries the job UUID as a hyphenated string and stays the same on every attempt of that job.
+
+The local reference receiver accepts `POST /webhook` on `127.0.0.1:8081`. It accepts a canonical hyphenated UUID in either case. It returns `204 No Content` after the first effect commits or when the receipt already exists. A missing or malformed key gets `400 Bad Request` with `{"status":400,"message":"Invalid request"}`. The reference receiver uses the key alone to identify duplicates.
 
 ## Errors
 

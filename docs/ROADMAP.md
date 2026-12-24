@@ -20,7 +20,7 @@ M3 is accepted for a single worker based on [developer verification](../CURRENT.
 - **Task 3 complete:** developer-performed one-job overlap, capacity during HTTP, and native retry-boundary checks passed. [CURRENT.md](../CURRENT.md#developer-verification-task-3) owns the observations and fixture details. M3's recorded rollback evidence is reused.
 - **Task 4 functional closeout complete:** documentation reflects the reported results. Ownership review is partial and remains separate from functional acceptance; see [pending evidence](../CURRENT.md#developer-ownership). Git review and commits remain the developer's decision.
 
-The [current limitations](../CURRENT.md#limitations-and-why) own the operational boundaries and must be revised as implementation or evidence changes. Idempotency, recovery, and throughput/fairness measurement are outside M4 functional acceptance. The unnumbered recovery handoff question is carried in [CURRENT.md](../CURRENT.md#next-decision).
+The [current limitations and next decision](../CURRENT.md#limitations-and-next-decision) track operational boundaries and the recovery handoff.
 
 ### Developer ownership exercise during M4
 
@@ -28,9 +28,13 @@ Before marking a feature ready to merge, retain evidence of the developer's expl
 
 M3 already supplies the fault-debugging evidence. Intentional faults remain opt-in and confined to a separate branch or worktree. [CURRENT.md](../CURRENT.md#developer-ownership) tracks the recorded and pending evidence separately from functional acceptance.
 
+## Receiver idempotency
+
+Implemented and functionally verified after M4. The sender uses a stable job UUID across attempts, and the local receiver commits a receipt and its PostgreSQL effect together. [ADR 0005](decisions/0005-receiver-idempotency.md) records the design. [CURRENT.md](../CURRENT.md#receiver-idempotency) records functional verification and ownership evidence.
+
 ## Later milestones
 
-Receiver idempotency, crash recovery, and throughput/fairness measurement are deferred beyond M4. No milestone numbers or implementations are assigned here. Recovery must address redelivery when the receiver may already have acted; idempotency needs an explicit receiver contract. Production metrics remain a separate future design decision.
+Worker crash recovery, leases, claim tokens, and submission idempotency are deferred. Recovery must address redelivery when the receiver may already have acted. Throughput and fairness measurement and production metrics remain future work.
 
 ### Throughput and fairness measurement
 
