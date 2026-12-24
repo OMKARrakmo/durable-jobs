@@ -41,7 +41,7 @@ public class JobWorker {
         ClaimedJob job = claim.get();
         DeliveryResult delivery;
         try {
-            delivery = webhookClient.deliver(job.payload());
+            delivery = webhookClient.deliver(job.id(), job.payload());
         } catch (RuntimeException exception) {
             log.error("Job id={} attemptId={} attemptNumber={} execution=failed stage=delivery errorType={}",
                     job.id(), job.attemptId(), job.attemptNumber(), exception.getClass().getSimpleName());

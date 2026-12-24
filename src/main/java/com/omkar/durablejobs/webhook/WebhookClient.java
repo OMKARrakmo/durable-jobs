@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.CertificateException;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -45,9 +46,10 @@ public class WebhookClient {
         this.httpClient = httpClient;
     }
 
-    public DeliveryResult deliver(String storedJson) {
+    public DeliveryResult deliver(UUID jobId, String storedJson) {
         HttpRequest request = HttpRequest.newBuilder(properties.receiverUrl())
                 .header("Content-Type", "application/json")
+                .header("Idempotency-Key", jobId.toString())
                 .POST(HttpRequest.BodyPublishers.ofString(storedJson, StandardCharsets.UTF_8))
                 .build();
 

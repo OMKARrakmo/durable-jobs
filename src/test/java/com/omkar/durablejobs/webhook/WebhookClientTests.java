@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,11 +39,13 @@ class WebhookClientTests {
         AtomicReference<String> receivedPayload = new AtomicReference<>();
         AtomicReference<String> receivedMethod = new AtomicReference<>();
         AtomicReference<String> receivedContentType = new AtomicReference<>();
+        AtomicReference<String> receivedIdempotencyKey = new AtomicReference<>();
         server.createContext("/webhook", exchange -> {
             try (exchange) {
                 receivedPayload.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 receivedMethod.set(exchange.getRequestMethod());
                 receivedContentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
+                receivedIdempotencyKey.set(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
                 exchange.sendResponseHeaders(status, -1);
             }
         });
@@ -52,9 +55,10 @@ class WebhookClientTests {
             WebhookProperties properties = new WebhookProperties(receiver,
                     Duration.ofSeconds(1), Duration.ofSeconds(5));
             WebhookClient realClient = new WebhookClient(properties);
+            UUID jobId = UUID.randomUUID();
             String payload = "{\"event\":\"café\"}";
 
-            DeliveryResult result = realClient.deliver(payload);
+            DeliveryResult result = realClient.deliver(jobId, payload);
 
             assertEquals(expected, result.outcome());
             assertEquals(Integer.valueOf(status), result.httpStatus());
@@ -62,6 +66,7 @@ class WebhookClientTests {
             assertEquals(payload, receivedPayload.get());
             assertEquals("POST", receivedMethod.get());
             assertEquals("application/json", receivedContentType.get());
+            assertEquals(jobId.toString(), receivedIdempotencyKey.get());
         } finally {
             server.stop(0);
         }
@@ -77,7 +82,7 @@ class WebhookClientTests {
                 Duration.ofSeconds(1), Duration.ofSeconds(2));
         WebhookClient client = new WebhookClient(properties, httpClient);
 
-        DeliveryResult result = client.deliver("{}");
+        DeliveryResult result = client.deliver(UUID.randomUUID(), "{}");
 
         assertEquals(RETRYABLE_FAILURE, result.outcome());
         assertNull(result.httpStatus());
