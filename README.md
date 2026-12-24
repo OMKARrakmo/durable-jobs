@@ -12,9 +12,9 @@ CREATE ROLE durable_jobs_local LOGIN;
 CREATE DATABASE durable_jobs OWNER durable_jobs_local;
 ```
 
-In the launching environment or IntelliJ run configuration, set `DB_USER=durable_jobs_local` and set `DB_PASSWORD` to the password you chose for that role. Set `DB_URL` if your database address differs from the default below. The [.env.example](.env.example) selects the role above. The .env import in application.properties is commented out, so creating .env alone does not configure the app.
+In the launching environment or IntelliJ run configuration, set `DB_USER=durable_jobs_local` and set `DB_PASSWORD` to the password you chose for that role. Both are required. Set `DB_URL` if your database address differs from the default below. The [.env.example](.env.example) selects the role above. The application does not automatically load .env files, so creating .env alone does not configure the app.
 
-From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile` and look for `BUILD SUCCESS`. The current settings enable the worker at startup and wait ten seconds after each poll before the next one. For a submission and lookup check, start the app with the worker disabled.
+From the project root in PowerShell, run `.\mvnw.cmd -DskipTests compile` and look for `BUILD SUCCESS`. The worker is disabled by default. For a submission and lookup check, start the app with the worker explicitly disabled.
 
 ```powershell
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--durable-jobs.worker.enabled=false"
@@ -38,18 +38,20 @@ These values are from [application.properties](src/main/resources/application.pr
 |---|---|
 | HTTP listener | 127.0.0.1:8080 |
 | DB_URL fallback | jdbc:postgresql://localhost:5432/durable_jobs |
-| DB_USER fallback | postgres |
+| DB_USER | Required; no default |
 | DB_PASSWORD | Required; no default |
 | durable-jobs.webhook.receiver-url | http://127.0.0.1:8081/webhook |
 | durable-jobs.webhook.connect-timeout | 3s |
 | durable-jobs.webhook.exchange-timeout | 6s |
-| durable-jobs.worker.enabled | true |
+| durable-jobs.worker.enabled | false |
 | durable-jobs.worker.poll-delay | 10s fixed delay after each poll finishes |
 | durable-jobs.retry.max-attempts | 3 total attempts, saved on first claim |
 | durable-jobs.retry.initial-delay | 5s |
 | durable-jobs.retry.max-delay | 60s |
 
-The exchange timeout bounds the exchange, including connection time and response-body consumption. Flyway is enabled, Hibernate validates mappings, and open-in-view is disabled. SQL printing and formatting are enabled. The Hibernate, JPA, transaction, and PostgreSQL logger categories are set to `OFF`.
+Each process executes at most one delivery attempt per poll, then waits ten seconds before polling again. Under continuous backlog, this allows approximately six attempts per minute per process when processing time is negligible; slower deliveries reduce that rate. Retry attempts also use this capacity. This is a consequence of the configuration, not a measured throughput result.
+
+The exchange timeout bounds the exchange, including connection time and response-body consumption. Flyway is enabled, Hibernate validates mappings, and open-in-view is disabled. SQL printing is disabled. Hibernate and PostgreSQL logging use `WARN`; Spring ORM/JPA and transaction logging use `INFO`.
 
 ## Database tests
 

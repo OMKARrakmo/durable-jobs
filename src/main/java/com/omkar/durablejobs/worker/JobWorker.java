@@ -24,7 +24,7 @@ public class JobWorker {
     private final WebhookClient webhookClient;
     private final Clock clock;
 
-    @Scheduled(fixedDelayString = "${durable-jobs.worker.poll-delay:2s}")
+    @Scheduled(fixedDelayString = "${durable-jobs.worker.poll-delay}")
     public void poll() {
         Optional<ClaimedJob> claim;
         try {
