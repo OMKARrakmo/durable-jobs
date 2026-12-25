@@ -70,7 +70,11 @@ class JobCompletionRollbackIntegrationTests {
         assertEquals(jobId, claim.id());
 
         // Make the second completion update fail after the attempt update succeeds.
-        assertEquals(1, jdbcTemplate.update("update jobs set status = 'FAILED' where id = ?", jobId));
+        assertEquals(1, jdbcTemplate.update("""
+                update jobs
+                set status = 'FAILED', current_attempt_id = null, lease_expires_at = null
+                where id = ?
+                """, jobId));
 
         IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> executionService.complete(claim,
