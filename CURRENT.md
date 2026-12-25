@@ -1,5 +1,11 @@
 # Current project status
 
+## Worker crash recovery: Task 1
+
+The fixed PostgreSQL lease and attempt ownership fields are implemented. The developer reported completing the Task 1 manual verification after compiling and checking the claim checkpoint, completion, schema, and invalid lease configuration. These outcomes are developer reported; the agent did not run Maven or PostgreSQL for this task. Ownership-checked completion and recovery remain for later tasks.
+
+In the task review, the developer explained that V4's immediate constraint requires the RUNNING ownership fields and that an attempt inserted before a failed guarded job update rolls back with the claim transaction.
+
 ## M1: durable submission
 
 Accepted. The developer verified durable submission and lookup across restart, validation rejection without insertion, and failed submission commit without a 202 response. See the [API contract](docs/API.md).
@@ -84,8 +90,8 @@ The developer identified a stranded `RUNNING` job, a wrong HTTP method at the re
 
 ## Limitations and next decision
 
-- A crash, unexpected delivery exception, or failed completion can strand a job in `RUNNING` with an open attempt because selection excludes that state. Restart alone does not recover it.
+- A crash, unexpected delivery exception, or failed completion can leave a job in `RUNNING` with an open attempt and an expired lease because selection excludes that state. Restart alone does not recover it.
 - Repeat deliveries are possible after a timeout. The reference receiver limits its transactional PostgreSQL effect to one committed application per job UUID while the receipt is retained. Other receivers must implement their own handling of repeat deliveries. See [ADR 0005](docs/decisions/0005-receiver-idempotency.md).
 - The controlled debugger checks do not measure throughput or fairness. Available-row ordering does not guarantee global FIFO; table-level locks can still cause waits. See [architecture](docs/ARCHITECTURE.md#claim-transaction).
 
-The next decision is how to recover a job left `RUNNING` with an open attempt after a worker crashes. Leases, claim tokens, submission idempotency, and throughput and fairness measurement remain [deferred](docs/ROADMAP.md#later-milestones).
+The next task is ownership-checked completion; recovery of expired leases follows. Submission idempotency and throughput and fairness measurement remain [deferred](docs/ROADMAP.md#later-milestones).

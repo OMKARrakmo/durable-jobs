@@ -14,20 +14,35 @@ import com.omkar.durablejobs.job.repository.JobAttemptRepository;
 import com.omkar.durablejobs.job.repository.JobRepository;
 import com.omkar.durablejobs.job.repository.JobRepository.ClaimCandidateView;
 import com.omkar.durablejobs.webhook.DeliveryResult;
+import com.omkar.durablejobs.webhook.WebhookProperties;
 import com.omkar.durablejobs.worker.RetryPolicy;
 import com.omkar.durablejobs.worker.RetryProperties;
-import lombok.RequiredArgsConstructor;
+import com.omkar.durablejobs.worker.WorkerLeaseProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class JobExecutionService {
     private final JobRepository repository;
     private final JobAttemptRepository attemptRepository;
     private final RetryProperties retryProperties;
     private final RetryPolicy retryPolicy;
     private final Clock clock;
+    private final WorkerLeaseProperties leaseProperties;
+
+    public JobExecutionService(JobRepository repository, JobAttemptRepository attemptRepository,
+                               RetryProperties retryProperties, RetryPolicy retryPolicy, Clock clock,
+                               WorkerLeaseProperties leaseProperties, WebhookProperties webhookProperties) {
+        if (leaseProperties.leaseDuration().compareTo(webhookProperties.exchangeTimeout()) <= 0) {
+            throw new IllegalArgumentException("Worker lease duration must exceed webhook exchange timeout");
+        }
+        this.repository = repository;
+        this.attemptRepository = attemptRepository;
+        this.retryProperties = retryProperties;
+        this.retryPolicy = retryPolicy;
+        this.clock = clock;
+        this.leaseProperties = leaseProperties;
+    }
 
     @Transactional
     public Optional<ClaimedJob> claimNext() {
@@ -40,12 +55,6 @@ public class JobExecutionService {
         }
 
         ClaimCandidateView candidate = result.getFirst();
-        int updatedRows = repository.claimIfEligible(candidate.getId(), now, retryProperties.maxAttempts());
-        if (updatedRows != 1) {
-            return Optional.empty();
-        }
-
-        // The bulk claim clears the persistence context; reload the saved budget.
         Job job = repository.findById(candidate.getId()).orElseThrow();
         int attemptNumber = attemptRepository.findLastAttemptNumber(job.getId()) + 1;
         JobAttempt attempt = attemptRepository.saveAndFlush(JobAttempt.builder()
@@ -54,8 +63,18 @@ public class JobExecutionService {
                 .claimedAt(now)
                 .build());
 
+        int updatedRows = repository.claimIfEligible(candidate.getId(), now, retryProperties.maxAttempts(),
+                attempt.getId(), leaseProperties.leaseDuration().toNanos() / 1_000);
+        if (updatedRows != 1) {
+            throw new IllegalStateException("Locked job was not claimed");
+        }
+
+        // The bulk update clears the persistence context; reload the saved budget.
+        Job claimedJob = repository.findById(candidate.getId()).orElseThrow();
+
         return Optional.of(new ClaimedJob(
-                job.getId(), candidate.getPayload(), attempt.getId(), attemptNumber, job.getMaxAttempts()));
+                claimedJob.getId(), candidate.getPayload(), attempt.getId(), attemptNumber,
+                claimedJob.getMaxAttempts()));
     }
 
     @Transactional

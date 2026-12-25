@@ -43,6 +43,12 @@ public class Job {
     @Column(name = "max_attempts")
     private Integer maxAttempts;
 
+    @Column(name = "current_attempt_id")
+    private UUID currentAttemptId;
+
+    @Column(name = "lease_expires_at", columnDefinition = "timestamptz")
+    private Instant leaseExpiresAt;
+
     protected Job() {
     }
 

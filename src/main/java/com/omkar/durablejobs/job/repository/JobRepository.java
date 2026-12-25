@@ -36,30 +36,36 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     List<ClaimCandidateView> findClaimCandidatesForUpdate(@Param("now") Instant now);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-            update Job j
-            set j.status = RUNNING,
-                j.nextAttemptAt = null,
-                j.maxAttempts = coalesce(j.maxAttempts, :configuredMaxAttempts)
-            where j.id = :id
+    @Query(value = """
+            update jobs
+            set status = 'RUNNING',
+                next_attempt_at = null,
+                max_attempts = coalesce(max_attempts, :configuredMaxAttempts),
+                current_attempt_id = :attemptId,
+                lease_expires_at = clock_timestamp() + :leaseDurationMicros * interval '1 microsecond'
+            where id = :id
               and (
-                  j.status = QUEUED
+                  status = 'QUEUED'
                   or (
-                      j.status = RETRY_WAIT
-                      and j.nextAttemptAt <= :now
+                      status = 'RETRY_WAIT'
+                      and next_attempt_at <= :now
                   )
               )
-            """)
+            """, nativeQuery = true)
     int claimIfEligible(
             @Param("id") UUID id,
             @Param("now") Instant now,
-            @Param("configuredMaxAttempts") int configuredMaxAttempts);
+            @Param("configuredMaxAttempts") int configuredMaxAttempts,
+            @Param("attemptId") UUID attemptId,
+            @Param("leaseDurationMicros") long leaseDurationMicros);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Job j
             set j.status = :status,
-                j.nextAttemptAt = :nextAttemptAt
+                j.nextAttemptAt = :nextAttemptAt,
+                j.currentAttemptId = null,
+                j.leaseExpiresAt = null
             where j.id = :id
               and j.status = RUNNING
             """)
