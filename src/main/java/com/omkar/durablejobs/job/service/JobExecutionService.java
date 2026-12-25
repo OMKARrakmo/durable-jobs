@@ -23,6 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class JobExecutionService {
+    public enum CompletionStatus {
+        APPLIED, STALE
+    }
+
+    public record CompletionResult(CompletionStatus status, RetryPolicy.Decision decision) {
+    }
+
     private final JobRepository repository;
     private final JobAttemptRepository attemptRepository;
     private final RetryProperties retryProperties;
@@ -78,7 +85,7 @@ public class JobExecutionService {
     }
 
     @Transactional
-    public RetryPolicy.Decision complete(ClaimedJob claim, DeliveryResult delivery, Instant finishedAt) {
+    public CompletionResult complete(ClaimedJob claim, DeliveryResult delivery, Instant finishedAt) {
         Objects.requireNonNull(claim, "Claim is required");
         Objects.requireNonNull(delivery, "Delivery result is required");
         Objects.requireNonNull(delivery.outcome(), "Delivery outcome is required");
@@ -90,7 +97,16 @@ public class JobExecutionService {
         Instant nextAttemptAt = decision.nextAttemptAt() == null
                 ? null : decision.nextAttemptAt().truncatedTo(ChronoUnit.MICROS);
 
-        // Write the attempt directly before the job update clears the persistence context.
+        int completedJobs = repository.completeIfRunning(
+                claim.id(), claim.attemptId(), decision.status(), nextAttemptAt);
+        if (completedJobs == 0) {
+            return new CompletionResult(CompletionStatus.STALE, null);
+        }
+        if (completedJobs != 1) {
+            throw new IllegalStateException("Unexpected job completion update count: " + completedJobs);
+        }
+
+        // The job bulk update clears the persistence context; the database row lock remains held.
         int completedAttempts = attemptRepository.completeIfOpen(
                 claim.attemptId(), claim.id(), claim.attemptNumber(), finish,
                 delivery.outcome(), delivery.httpStatus(), delivery.reasonCode());
@@ -98,12 +114,7 @@ public class JobExecutionService {
             throw new IllegalStateException("Open attempt was not updated");
         }
 
-        int completedJobs = repository.completeIfRunning(claim.id(), decision.status(), nextAttemptAt);
-        if (completedJobs != 1) {
-            // The attempt result must roll back if the job transition is rejected.
-            throw new IllegalStateException("RUNNING job was not updated");
-        }
-
-        return new RetryPolicy.Decision(decision.status(), nextAttemptAt);
+        return new CompletionResult(CompletionStatus.APPLIED,
+                new RetryPolicy.Decision(decision.status(), nextAttemptAt));
     }
 }

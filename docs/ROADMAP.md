@@ -34,7 +34,7 @@ Implemented and functionally verified after M4. The sender uses a stable job UUI
 
 ## Later milestones
 
-Worker crash recovery, leases, claim tokens, and submission idempotency are deferred. Recovery must address redelivery when the receiver may already have acted. Throughput and fairness measurement and production metrics remain future work.
+Lease fields and claim tokens are implemented. Ownership-checked completion is functionally verified based on the developer's A–D report and Codex's atomic rollback check; see [CURRENT.md](../CURRENT.md#worker-crash-recovery-tasks-1-and-2). Expired-attempt recovery remains the next task. Recovery must address redelivery when the receiver may already have acted. Submission idempotency, throughput and fairness measurement, and production metrics remain future work.
 
 ### Throughput and fairness measurement
 

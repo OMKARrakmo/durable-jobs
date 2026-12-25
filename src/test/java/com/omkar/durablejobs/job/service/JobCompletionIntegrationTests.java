@@ -10,6 +10,7 @@ import com.omkar.durablejobs.job.entity.Job;
 import com.omkar.durablejobs.job.entity.JobAttempt;
 import com.omkar.durablejobs.job.repository.JobAttemptRepository;
 import com.omkar.durablejobs.job.repository.JobRepository;
+import com.omkar.durablejobs.job.service.JobExecutionService.CompletionStatus;
 import com.omkar.durablejobs.webhook.DeliveryResult;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,7 +22,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @EnabledIfEnvironmentVariable(named = "RUN_DB_TESTS", matches = "true")
 @SpringBootTest(properties = {
@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
         "spring.datasource.username=${TEST_DB_USER}",
         "spring.datasource.password=${TEST_DB_PASSWORD}"
 })
-class JobCompletionRollbackIntegrationTests {
+class JobCompletionIntegrationTests {
 
     @Autowired
     private JobRepository repository;
@@ -63,25 +63,25 @@ class JobCompletionRollbackIntegrationTests {
     }
 
     @Test
-    void rejectedJobCompletionRollsBackAttemptResult() {
+    void staleJobCompletionLeavesAttemptOpen() {
         Job job = repository.saveAndFlush(new Job("{}", Instant.now()));
         jobId = job.getId();
         ClaimedJob claim = executionService.claimNext().orElseThrow();
         assertEquals(jobId, claim.id());
 
-        // Make the second completion update fail after the attempt update succeeds.
+        // The job no longer belongs to this attempt before completion starts.
         assertEquals(1, jdbcTemplate.update("""
                 update jobs
                 set status = 'FAILED', current_attempt_id = null, lease_expires_at = null
                 where id = ?
                 """, jobId));
 
-        IllegalStateException failure = assertThrows(IllegalStateException.class,
-                () -> executionService.complete(claim,
-                        new DeliveryResult(JobAttemptOutcome.SUCCEEDED, 204, null), Instant.now()));
-        assertEquals("RUNNING job was not updated", failure.getMessage());
+        var result = executionService.complete(claim,
+                new DeliveryResult(JobAttemptOutcome.SUCCEEDED, 204, null), Instant.now());
+        assertEquals(CompletionStatus.STALE, result.status());
+        assertNull(result.decision());
 
-        // No test transaction: these reads happen after the service transaction rolls back.
+        // No test transaction: these reads happen after the stale completion returns.
         Job storedJob = repository.findById(jobId).orElseThrow();
         assertEquals(JobStatus.FAILED, storedJob.getStatus());
         assertEquals(Integer.valueOf(claim.maxAttempts()), storedJob.getMaxAttempts());
@@ -93,4 +93,5 @@ class JobCompletionRollbackIntegrationTests {
         assertNull(storedAttempt.getHttpStatus());
         assertNull(storedAttempt.getReasonCode());
     }
+
 }

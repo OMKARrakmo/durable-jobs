@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import com.omkar.durablejobs.job.entity.Job;
 import com.omkar.durablejobs.common.enums.JobStatus;
+import com.omkar.durablejobs.job.entity.Job;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -68,9 +68,11 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
                 j.leaseExpiresAt = null
             where j.id = :id
               and j.status = RUNNING
+              and j.currentAttemptId = :attemptId
             """)
     int completeIfRunning(
             @Param("id") UUID id,
+            @Param("attemptId") UUID attemptId,
             @Param("status") JobStatus status,
             @Param("nextAttemptAt") Instant nextAttemptAt);
 

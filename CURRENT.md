@@ -1,8 +1,12 @@
 # Current project status
 
-## Worker crash recovery: Task 1
+## Worker crash recovery: Tasks 1 and 2
 
-The fixed PostgreSQL lease and attempt ownership fields are implemented. The developer reported completing the Task 1 manual verification after compiling and checking the claim checkpoint, completion, schema, and invalid lease configuration. These outcomes are developer reported; the agent did not run Maven or PostgreSQL for this task. Ownership-checked completion and recovery remain for later tasks.
+The fixed PostgreSQL lease and attempt ownership fields are implemented. The developer reported completing the Task 1 manual verification after compiling and checking the claim checkpoint, completion, schema, and invalid lease configuration. These outcomes are developer reported; the agent did not run Maven or PostgreSQL for this task.
+
+Task 2 ownership-checked completion is functionally verified based on the developer's report for checks A–D and Codex's PostgreSQL check for E. A guarded job update checks the current attempt UUID and clears ownership as the job leaves `RUNNING`; zero updated rows returns `STALE` before any attempt write. Expiry alone does not reject completion while the attempt still owns the job. See [architecture](docs/ARCHITECTURE.md#completion-transaction). Recovery of expired attempts remains Task 3.
+
+The developer reported that Task 2 checks A–D passed: healthy 204 completion, completion after lease expiry while ownership remained current, stale completion with a mismatched attempt UUID, and stale repeated completion. Detailed SQL and debugger observations were not shared. Codex verified Task 2's atomic rollback case on December 25, 2026, in the developer-selected `durable_jobs` database. A temporary trigger scoped to one fresh job raised on finishing its attempt after the guarded job update. The worker logged `completion=persistence_failed`; a separate SQL read showed that job still `RUNNING` with the claimed attempt UUID and a non-null lease, and its attempt open. The trigger and function were removed.
 
 In the task review, the developer explained that V4's immediate constraint requires the RUNNING ownership fields and that an attempt inserted before a failed guarded job update rolls back with the claim transaction.
 
@@ -94,4 +98,4 @@ The developer identified a stranded `RUNNING` job, a wrong HTTP method at the re
 - Repeat deliveries are possible after a timeout. The reference receiver limits its transactional PostgreSQL effect to one committed application per job UUID while the receipt is retained. Other receivers must implement their own handling of repeat deliveries. See [ADR 0005](docs/decisions/0005-receiver-idempotency.md).
 - The controlled debugger checks do not measure throughput or fairness. Available-row ordering does not guarantee global FIFO; table-level locks can still cause waits. See [architecture](docs/ARCHITECTURE.md#claim-transaction).
 
-The next task is ownership-checked completion; recovery of expired leases follows. Submission idempotency and throughput and fairness measurement remain [deferred](docs/ROADMAP.md#later-milestones).
+The next task is recovery of expired leases. Submission idempotency and throughput and fairness measurement remain [deferred](docs/ROADMAP.md#later-milestones).
