@@ -6,6 +6,8 @@ It solves the problem of reliably delivering webhooks across process crashes, sl
 
 **Stack:** Java 21 · Spring Boot · Spring Data JPA · PostgreSQL · Flyway · Maven
 
+[Architecture](#architecture) · [Job Lifecycle](#job-lifecycle) · [Key Decisions](#key-engineering-decisions) · [Quick Demo](#quick-demo) · [Testing](#testing--verification) · [Limitations](#known-limitations) · [Docs](#documentation--adrs)
+
 ---
 
 ## Architecture
@@ -30,6 +32,8 @@ flowchart LR
     DB <-->|"Sweep expired leases<br/>SKIP LOCKED -> ABANDONED"| Sweeper
 ```
 
+---
+
 ## Job Lifecycle
 
 ```mermaid
@@ -53,11 +57,13 @@ stateDiagram
 
 ## Key Engineering Decisions
 
-* **Concurrent claiming without blocking:** Multiple worker processes share PostgreSQL and claim distinct jobs using `LIMIT 1 FOR UPDATE SKIP LOCKED` over partial indexes, avoiding lock contention.
-* **HTTP I/O strictly outside database transactions:** Claiming and completing run in separate, short transactions. The 6-second bounded HTTP exchange runs outside `@Transactional` so slow receivers never hold HikariCP connections.
-* **Fenced completion without `SELECT FOR UPDATE`:** Completion executes a single guarded `UPDATE` matching `(id, status = 'RUNNING', current_attempt_id)`. If crash recovery already cleared ownership, the late worker sees `0` rows updated and returns `STALE` without overwriting newer state.
-* **Crash recovery without heartbeats or leader election:** Enforcing `30s fixed lease > 6s HTTP deadline` eliminates heartbeat write amplification. An independent sweeper thread recovers expired leases in bounded batches (`10` max) using `FOR UPDATE SKIP LOCKED`.
-* **At-least-once delivery + idempotency:** Every attempt sends the stable job UUID as `Idempotency-Key` (while `attempt_id` changes per retry). The included reference receiver persists receipts in its own PostgreSQL database to deduplicate retries.
+| Decision | Mechanism | Why it matters |
+|---|---|---|
+| **Concurrent claiming** | `LIMIT 1 FOR UPDATE SKIP LOCKED` over partial indexes ([ADR 0004](docs/decisions/0004-skip-locked-claiming.md)) | Multiple workers claim distinct jobs without blocking behind locked rows. |
+| **HTTP outside DB transactions** | Separate short claim and completion TXs; `6s` HTTP call runs outside `@Transactional` ([ADR 0003](docs/decisions/0003-execution-transaction-boundaries.md)) | Slow downstream receivers never hold HikariCP connections open. |
+| **Fenced completion** | Single guarded `UPDATE` matching `(id, status = 'RUNNING', current_attempt_id)` ([ADR 0003](docs/decisions/0003-execution-transaction-boundaries.md)) | No separate `SELECT FOR UPDATE`; late workers see `0` rows updated and return `STALE` instead of overwriting newer state. |
+| **Lease-based crash recovery** | `30s` fixed lease `> 6s` HTTP deadline + independent sweeper batch (`10` max, `SKIP LOCKED`) ([ADR 0006](docs/decisions/0006-bounded-worker-crash-recovery.md)) | Avoids heartbeats and leader election while reclaiming crashed workers' jobs. |
+| **At-least-once + idempotency** | Stable job UUID sent as `Idempotency-Key` (`attempt_id` changes per retry); receipt table in receiver DB ([ADR 0005](docs/decisions/0005-receiver-idempotency.md)) | Deduplicates retries caused by timeouts or crashes across PostgreSQL commits. |
 
 ---
 
@@ -119,6 +125,8 @@ Verify compilation with `.\mvnw.cmd -DskipTests compile`. The worker is disabled
 
 </details>
 
+---
+
 <details>
 <summary><strong>Shipped settings (application.properties)</strong></summary>
 
@@ -155,6 +163,8 @@ See [docs/VERIFICATION.md](docs/VERIFICATION.md) for recorded verification evide
 * **`RetryPolicyTest`**: Delivery/abandonment decisions, saved attempt budget, capped exponential backoff.
 * **`WebhookClientTests`**: HTTP status mapping (`204`/`503`/`400`), headers, and connection failures against a local loopback `HttpServer`.
 
+---
+
 ### PostgreSQL integration tests
 Opt-in via `RUN_DB_TESTS=true` against a dedicated `durable_jobs_test` database (`TEST_DB_USER`, `TEST_DB_PASSWORD`):
 ```powershell
@@ -172,6 +182,8 @@ Opt-in via `RUN_DB_TESTS=true` against a dedicated `durable_jobs_test` database 
 * **Polling latency:** Uses fixed-delay polling (`250ms`) rather than `LISTEN/NOTIFY`, trading sub-100ms dispatch for simplicity.
 * **Fixed leases only:** Designed for short, bounded HTTP webhooks; long-running jobs would require heartbeat lease renewal.
 * **Single synchronous delivery per poll:** Each worker process executes one HTTP attempt per poll cycle; scaling throughput currently requires running additional worker processes.
+
+---
 
 ## Future Improvements
 
