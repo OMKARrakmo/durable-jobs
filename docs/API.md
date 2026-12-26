@@ -1,6 +1,6 @@
 # Job and webhook API
 
-See [README](../README.md#run-locally) for listener and worker settings and [CURRENT.md](../CURRENT.md) for acceptance evidence.
+The caller contract covers `POST /api/jobs`, `GET /api/jobs/{id}`, and `GET /api/jobs/{id}/attempts`. See [README](../README.md#run-locally) for listener and worker settings and [CURRENT.md](../CURRENT.md) for acceptance evidence.
 
 ## Submission
 
@@ -26,7 +26,7 @@ Each accepted submission creates a new job UUID, including repeated submissions 
 
 GET `/api/jobs/{id}` returns **200** with the same four fields from persistence. `status` can be `QUEUED`, `RUNNING`, `RETRY_WAIT`, `SUCCEEDED`, or `FAILED`. UUID input must use canonical hyphenated form, case insensitive. JSON object field order can vary.
 
-`RETRY_WAIT` means an attempt had a retryable delivery outcome or was abandoned by recovery, and the job has attempts remaining. The same UUID becomes eligible at its saved due time and can stay in `RETRY_WAIT` until an enabled worker polls and claims it. Lookup continues to return 200. `createdAt` remains the submission time. The response exposes the current status and omits the retry due time, execution timestamps, attempt budget, and attempt history. `SUCCEEDED` and `FAILED` are terminal states.
+`RETRY_WAIT` means an attempt had a retryable delivery outcome or was abandoned by recovery, and the job has attempts remaining. The same UUID becomes eligible at its saved due time and can stay in `RETRY_WAIT` until an enabled worker polls and claims it. Lookup continues to return 200. `createdAt` remains the submission time. The response exposes the current status and omits the retry due time, execution timestamps, attempt budget, and [attempt history](#attempt-history). `SUCCEEDED` and `FAILED` are terminal states.
 
 Lease recovery can also schedule `RETRY_WAIT` after an abandoned execution when saved budget remains. An abandoned final execution produces `FAILED` even when the receiver may already have acted. Sender state does not reconcile receiver state. Recovery implementation status is recorded in [CURRENT.md](../CURRENT.md#worker-crash-recovery-task-3).
 
@@ -71,7 +71,7 @@ curl.exe -i "http://127.0.0.1:8080/api/jobs/<job-uuid>/attempts"
 
 The sender POSTs the stored JSON payload as `application/json` to its configured receiver URL. `Idempotency-Key` carries the job UUID as a hyphenated string and stays the same on every attempt of that job.
 
-The local reference receiver accepts `POST /webhook` on `127.0.0.1:8081`. It accepts a canonical hyphenated UUID in either case. It returns `204 No Content` after the first effect commits or when the receipt already exists. A missing or malformed key gets `400 Bad Request` with `{"status":400,"message":"Invalid request"}`. The reference receiver uses the key alone to identify duplicates.
+The local reference receiver accepts `POST /webhook` on `127.0.0.1:8081`. It accepts a canonical hyphenated UUID in either case. It returns `204 No Content` after the first effect commits or when the receipt already exists. A missing or malformed key gets `400 Bad Request` with `{"status":400,"message":"Invalid request"}`. The reference receiver uses the key alone to identify duplicates; see [ADR 0005](decisions/0005-receiver-idempotency.md). Repeat deliveries can also follow worker crash recovery; see [ADR 0006](decisions/0006-bounded-worker-crash-recovery.md).
 
 ## Errors
 
@@ -88,4 +88,13 @@ Error bodies contain numeric status and a safe message:
 
 The advice does not preserve Spring MVC's status codes and headers for unlisted framework errors. Unsupported content types and missing-route exceptions can therefore reach the generic 500 handler. A client that rejects JSON may receive an error response without the JSON body.
 
-Error responses omit raw payloads and database exception details. Worker delivery outcomes update the job independently of the submission response. See [restart and failure limits](ARCHITECTURE.md#restart-and-failure-limits).
+Error responses omit raw payloads and database exception details. `GET /api/jobs/{id}/attempts` applies the same `400` (malformed UUID) and `404` (unknown job) rules as `GET /api/jobs/{id}`. Worker delivery outcomes update the job independently of the submission response. See [restart and failure limits](ARCHITECTURE.md#restart-and-failure-limits).
+
+## Related decisions
+
+- [0001 Use PostgreSQL as the job queue](decisions/0001-postgresql-as-queue.md) — durable job storage and single-commit submission.
+- [0002 M3 execution timing and history](decisions/0002-m3-execution-timing-and-history.md) — retry scheduling, saved budget, and attempt history fields.
+- [0003 M2 execution transaction boundaries](decisions/0003-m2-execution-transaction-boundaries.md) — claim commit before HTTP and ownership-checked completion.
+- [0004 M4 PostgreSQL SKIP LOCKED claiming](decisions/0004-m4-skip-locked-claiming.md) — concurrent candidate selection across workers.
+- [0005 Receiver idempotency by job UUID](decisions/0005-receiver-idempotency.md) — `Idempotency-Key` header and reference receiver deduplication.
+- [0006 Bounded worker crash recovery](decisions/0006-bounded-worker-crash-recovery.md) — lease expiry, `ABANDONED` attempts, and recovery transitions.
