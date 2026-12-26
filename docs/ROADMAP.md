@@ -32,9 +32,13 @@ M3 already supplies the fault-debugging evidence. Intentional faults remain opt-
 
 Implemented and functionally verified after M4. The sender uses a stable job UUID across attempts, and the local receiver commits a receipt and its PostgreSQL effect together. [ADR 0005](decisions/0005-receiver-idempotency.md) records the design. [CURRENT.md](../CURRENT.md#receiver-idempotency) records functional verification and ownership evidence.
 
+## Worker crash recovery
+
+Tasks 1 and 2 implement leases and ownership-checked completion. Task 3's approved independent scheduler, bounded recovery transaction, and developer-owned abandonment decision are implemented. Policy and integration cases passed, and all planned runtime scenarios are functionally verified. The developer understanding review remains separate and pending. [CURRENT.md](../CURRENT.md#worker-crash-recovery-task-3) owns status; [ADR 0006](decisions/0006-bounded-worker-crash-recovery.md) owns the decision.
+
 ## Later milestones
 
-Lease fields and claim tokens are implemented. Ownership-checked completion is functionally verified based on the developer's A–D report and Codex's atomic rollback check; see [CURRENT.md](../CURRENT.md#worker-crash-recovery-tasks-1-and-2). Expired-attempt recovery remains the next task. Recovery must address redelivery when the receiver may already have acted. Submission idempotency, throughput and fairness measurement, and production metrics remain future work.
+Lease fields and claim tokens are implemented. Ownership-checked completion is functionally verified based on the developer's A–D report and Codex's atomic rollback check; see [CURRENT.md](../CURRENT.md#worker-crash-recovery-tasks-1-and-2). Task 3 recovery implementation and verification status are recorded above. Recovery permits redelivery when the receiver may already have acted. Submission idempotency, throughput and fairness measurement, and production metrics remain future work.
 
 ### Throughput and fairness measurement
 

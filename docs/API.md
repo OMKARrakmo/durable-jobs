@@ -26,7 +26,9 @@ Each accepted submission creates a new job UUID, including repeated submissions 
 
 GET `/api/jobs/{id}` returns **200** with the same four fields from persistence. `status` can be `QUEUED`, `RUNNING`, `RETRY_WAIT`, `SUCCEEDED`, or `FAILED`. UUID input must use canonical hyphenated form, case insensitive. JSON object field order can vary.
 
-`RETRY_WAIT` means the last delivery attempt failed with a retryable outcome and the job has attempts remaining. The same UUID becomes eligible at its saved due time and can stay in `RETRY_WAIT` until an enabled worker polls and claims it. Lookup continues to return 200. `createdAt` remains the submission time. The response exposes the current status and omits the retry due time, execution timestamps, attempt budget, and attempt history. `SUCCEEDED` and `FAILED` are terminal states.
+`RETRY_WAIT` means an attempt had a retryable delivery outcome or was abandoned by recovery, and the job has attempts remaining. The same UUID becomes eligible at its saved due time and can stay in `RETRY_WAIT` until an enabled worker polls and claims it. Lookup continues to return 200. `createdAt` remains the submission time. The response exposes the current status and omits the retry due time, execution timestamps, attempt budget, and attempt history. `SUCCEEDED` and `FAILED` are terminal states.
+
+Lease recovery can also schedule `RETRY_WAIT` after an abandoned execution when saved budget remains. An abandoned final execution produces `FAILED` even when the receiver may already have acted. Sender state does not reconcile receiver state. Recovery implementation status is recorded in [CURRENT.md](../CURRENT.md#worker-crash-recovery-task-3).
 
 The scheduled worker handles delivery. [Architecture](ARCHITECTURE.md) describes execution and failure behavior.
 

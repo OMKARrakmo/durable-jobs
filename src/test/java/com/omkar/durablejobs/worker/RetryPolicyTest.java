@@ -3,12 +3,52 @@ package com.omkar.durablejobs.worker;
 import com.omkar.durablejobs.common.enums.JobAttemptOutcome;
 import com.omkar.durablejobs.common.enums.JobStatus;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.time.Duration;
 import java.time.Instant;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class RetryPolicyTest {
+
+    @ParameterizedTest(name = "abandoned attempt {0}, saved budget {1}: retry after {2}s")
+    @CsvSource({
+            "1, 3, 5",
+            "2, 3, 10",
+            "4, 10, 40",
+            "5, 10, 60",
+            "6, 10, 60"
+    })
+    void abandonmentWithSavedBudgetRemainingShouldScheduleCappedBackoff(
+            int attemptNumber, int savedMaxAttempts, long expectedDelaySeconds) {
+        // A lower process setting must not override a previously saved job budget.
+        RetryPolicy policy = new RetryPolicy(
+                new RetryProperties(1, Duration.ofSeconds(5), Duration.ofSeconds(60)));
+        Instant recoveryAt = Instant.parse("2026-12-25T12:00:00.123456Z");
+
+        RetryPolicy.Decision decision = policy.decideAbandonment(
+                attemptNumber, savedMaxAttempts, recoveryAt);
+
+        assertEquals(JobStatus.RETRY_WAIT, decision.status());
+        assertEquals(recoveryAt.plusSeconds(expectedDelaySeconds), decision.nextAttemptAt());
+    }
+
+    @ParameterizedTest(name = "abandoned attempt {0}, saved budget {1}: failed")
+    @CsvSource({"3, 3", "1, 1", "4, 3"})
+    void abandonmentWithSavedBudgetExhaustedShouldFailWithoutDueTime(
+            int attemptNumber, int savedMaxAttempts) {
+        // A higher process setting must not extend a previously saved job budget.
+        RetryPolicy policy = new RetryPolicy(
+                new RetryProperties(9, Duration.ofSeconds(5), Duration.ofSeconds(60)));
+        Instant recoveryAt = Instant.parse("2026-12-25T12:00:00.123456Z");
+
+        RetryPolicy.Decision decision = policy.decideAbandonment(
+                attemptNumber, savedMaxAttempts, recoveryAt);
+
+        assertEquals(JobStatus.FAILED, decision.status());
+        assertNull(decision.nextAttemptAt());
+    }
 
     @Test
     void successfulAttemptShouldMarkJobAsSucceeded() {

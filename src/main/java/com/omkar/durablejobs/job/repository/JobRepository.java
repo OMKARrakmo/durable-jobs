@@ -13,6 +13,25 @@ import org.springframework.data.repository.query.Param;
 
 public interface JobRepository extends JpaRepository<Job, UUID> {
 
+    interface RecoveryCandidateView {
+        UUID getId();
+    }
+
+    @Query(value = "select clock_timestamp()", nativeQuery = true)
+    Instant recoveryTimestamp();
+
+    @Query(value = """
+            select j.id as id
+            from jobs j
+            where j.status = 'RUNNING'
+              and j.lease_expires_at <= :cutoff
+            order by j.lease_expires_at, j.id
+            limit :batchSize
+            for update skip locked
+            """, nativeQuery = true)
+    List<RecoveryCandidateView> findExpiredJobsForUpdate(
+            @Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
+
     interface ClaimCandidateView {
         UUID getId();
 

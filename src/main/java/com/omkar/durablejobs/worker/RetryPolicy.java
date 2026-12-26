@@ -22,6 +22,9 @@ public class RetryPolicy {
 
     public Decision decide(JobAttemptOutcome outcome, int attemptNumber,
                            int maxAttempts, Instant finishedAt) {
+        if (outcome == JobAttemptOutcome.ABANDONED) {
+            throw new IllegalArgumentException("Abandonment requires decideAbandonment");
+        }
         if (outcome == JobAttemptOutcome.SUCCEEDED) {
             return new Decision(JobStatus.SUCCEEDED, null);
         }
@@ -34,6 +37,24 @@ public class RetryPolicy {
             return new Decision(JobStatus.FAILED, null);
         }
 
+        return new Decision(JobStatus.RETRY_WAIT, finishedAt.plus(backoffDelay(attemptNumber)));
+    }
+
+    /**
+     * Decides RETRY_WAIT or FAILED for an abandoned execution.
+     * attemptNumber is one-based and already consumed; maxAttempts is the saved job budget.
+     * recoveryAt is PostgreSQL's batch timestamp. Terminal decisions have no due time.
+     * Reuse backoffDelay for a retry; do not classify abandonment as an HTTP outcome.
+     */
+    public Decision decideAbandonment(int attemptNumber, int maxAttempts, Instant recoveryAt) {
+        if (attemptNumber >= maxAttempts) {
+            return new Decision(JobStatus.FAILED, null);
+        }
+
+        return new Decision(JobStatus.RETRY_WAIT, recoveryAt.plus(backoffDelay(attemptNumber)));
+    }
+
+    private Duration backoffDelay(int attemptNumber) {
         Duration delay = properties.initialDelay();
         Duration maxDelay = properties.maxDelay();
         for (int attempt = 1; attempt < attemptNumber && delay.compareTo(maxDelay) < 0; attempt++) {
@@ -46,7 +67,7 @@ public class RetryPolicy {
             }
         }
 
-        return new Decision(JobStatus.RETRY_WAIT, finishedAt.plus(delay));
+        return delay;
     }
 
     /** Terminal decisions have a null nextAttemptAt; RETRY_WAIT has a due time. */

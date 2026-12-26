@@ -81,4 +81,12 @@ public class Job {
     public Integer getMaxAttempts() {
         return maxAttempts;
     }
+
+    public UUID getCurrentAttemptId() {
+        return currentAttemptId;
+    }
+
+    public Instant getLeaseExpiresAt() {
+        return leaseExpiresAt;
+    }
 }

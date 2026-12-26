@@ -1,6 +1,6 @@
 # Durable Jobs
 
-A Java 21 / Spring Boot project for durable webhook delivery. It implements submission, lookup, and one synchronous scheduled worker per application process, with retry scheduling and attempt history. Independent processes share PostgreSQL for claiming work. See [CURRENT.md](CURRENT.md) for verified outcomes, operational limits, and the next decision.
+A Java 21 / Spring Boot project for durable webhook delivery. It implements submission, lookup, retry scheduling, and attempt history. Each enabled process has independent synchronous delivery and recovery schedules. Independent processes share PostgreSQL for claiming work. Bounded worker crash recovery is implemented; verification evidence is recorded in CURRENT.md. See [CURRENT.md](CURRENT.md) for status and operational limits.
 
 ## Run locally
 
@@ -38,7 +38,7 @@ $env:RECEIVER_DB_USER = 'durable_jobs_local'
 .\mvnw.cmd -f tools/reference-receiver/pom.xml spring-boot:run
 ```
 
-Wait for the receiver to listen on `127.0.0.1:8081`. In the sender terminal, restart the app with the worker enabled.
+Wait for the receiver to listen on `127.0.0.1:8081`. Restart the sender with the worker enabled.
 
 ```powershell
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--durable-jobs.worker.enabled=true --durable-jobs.worker.poll-delay=2s"
@@ -67,19 +67,27 @@ These values are from [application.properties](src/main/resources/application.pr
 | durable-jobs.webhook.exchange-timeout | 6s |
 | durable-jobs.worker.enabled | false |
 | durable-jobs.worker.poll-delay | 10s fixed delay after each poll finishes |
+| durable-jobs.worker.lease-duration | 30s, greater than the exchange timeout |
+| durable-jobs.recovery.sweep-interval | 30s fixed delay after each sweep finishes; positive duration |
+| durable-jobs.recovery.batch-size | 10 jobs maximum per sweep; positive integer |
+| spring.threads.virtual.enabled | false |
+| spring.task.scheduling.pool.size | 2 |
+| spring.task.scheduling.thread-name-prefix | durable-jobs-scheduler- |
 | durable-jobs.retry.max-attempts | 3 total attempts, saved on first claim |
 | durable-jobs.retry.initial-delay | 5s |
 | durable-jobs.retry.max-delay | 60s |
 
 Each process executes at most one delivery attempt per poll, then waits ten seconds before polling again. Under continuous backlog, this allows approximately six attempts per minute per process when processing time is negligible; slower deliveries reduce that rate. Retry attempts also use this capacity. This is a consequence of the configuration, not a measured throughput result.
 
+Recovery processes one bounded batch independently of delivery on Boot's two-thread `ThreadPoolTaskScheduler`. Both loops require `durable-jobs.worker.enabled=true`. Retain `spring.threads.virtual.enabled=false`; enabling virtual threads selects a different scheduler where the pool-size setting does not apply. See [recovery architecture](docs/ARCHITECTURE.md#recovery-transaction).
+
 The exchange timeout bounds the exchange, including connection time and response-body consumption. Flyway is enabled, Hibernate validates mappings, and open-in-view is disabled. SQL printing is disabled. Hibernate and PostgreSQL logging use `WARN`; Spring ORM/JPA and transaction logging use `INFO`.
 
 ## Database tests
 
-Use a separate database named durable_jobs_test on localhost:5432. Both existing tests require TEST_DB_USER/TEST_DB_PASSWORD and `RUN_DB_TESTS=true`, explicitly select that database, and assert its identity. They have no development-credential fallback.
+Database integration tests are opt-in with `RUN_DB_TESTS=true` and use `durable_jobs_test` on localhost:5432. Set `TEST_DB_USER` and `TEST_DB_PASSWORD`; recovery tests require both explicitly. Some integration tests delete fixture tables, so use the separate test database and stop other applications using it. Flyway migrations remain applied after the tests.
 
-Run `.\mvnw.cmd test` with the flag unset to skip both database tests, or set the flag and test credentials to execute the two tests. They cover application context/database identity and repository persistence. The repository test rolls back its data; Flyway migrations are not rolled back.
+Run `.\mvnw.cmd "-Dtest=RetryPolicyTest" test` for policy tests without PostgreSQL. With the database flag and test credentials set, run `.\mvnw.cmd "-Dtest=JobRecoveryIntegrationTests" test` for recovery transitions, saved-budget exhaustion, bounded selection, and atomic rollback. With the flag unset, database integration tests are skipped; a skipped class is not verification.
 
 ## Documentation
 
