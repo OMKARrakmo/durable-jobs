@@ -1,6 +1,6 @@
 # Job and webhook API
 
-The caller contract covers `POST /api/jobs`, `GET /api/jobs/{id}`, and `GET /api/jobs/{id}/attempts`. See [README](../README.md#run-locally) for listener and worker settings and [CURRENT.md](../CURRENT.md) for acceptance evidence.
+The caller contract covers `POST /api/jobs`, `GET /api/jobs/{id}`, and `GET /api/jobs/{id}/attempts`. See [README](../README.md#run-locally) for listener and worker settings and [VERIFICATION.md](VERIFICATION.md) for verification evidence.
 
 ## Submission
 
@@ -28,7 +28,7 @@ GET `/api/jobs/{id}` returns **200** with the same four fields from persistence.
 
 `RETRY_WAIT` means an attempt had a retryable delivery outcome or was abandoned by recovery, and the job has attempts remaining. The same UUID becomes eligible at its saved due time and can stay in `RETRY_WAIT` until an enabled worker polls and claims it. Lookup continues to return 200. `createdAt` remains the submission time. The response exposes the current status and omits the retry due time, execution timestamps, attempt budget, and [attempt history](#attempt-history). `SUCCEEDED` and `FAILED` are terminal states.
 
-Lease recovery can also schedule `RETRY_WAIT` after an abandoned execution when saved budget remains. An abandoned final execution produces `FAILED` even when the receiver may already have acted. Sender state does not reconcile receiver state. Recovery implementation status is recorded in [CURRENT.md](../CURRENT.md#worker-crash-recovery-task-3).
+Lease recovery can also schedule `RETRY_WAIT` after an abandoned execution when saved budget remains. An abandoned final execution produces `FAILED` even when the receiver may already have acted. Sender state does not reconcile receiver state. Recovery verification evidence is recorded in [VERIFICATION.md](VERIFICATION.md#worker-crash-recovery).
 
 The scheduled worker handles delivery. [Architecture](ARCHITECTURE.md) describes execution and failure behavior.
 
@@ -84,7 +84,7 @@ Error bodies contain numeric status and a safe message:
 | 405 | Method not allowed | Unsupported HTTP method for a mapped endpoint; `Allow` lists supported methods |
 | 500 | Internal server error | Unexpected error, including failed submission commit |
 
-`GlobalExceptionHandler` explicitly maps `ValidationException`, unreadable request bodies, and argument type mismatches to 400. This includes the entire `ValidationException` hierarchy. The controller and service's existing `ResponseStatusException` input rejections also map to 400. `JobNotFoundException` maps to 404. `HttpRequestMethodNotSupportedException` maps to 405 with a safe error body and an `Allow` header listing supported methods; the developer manually verified this response. Other exceptions handled by the advice map to 500.
+`GlobalExceptionHandler` explicitly maps `ValidationException`, unreadable request bodies, and argument type mismatches to 400. This includes the entire `ValidationException` hierarchy. The controller and service's existing `ResponseStatusException` input rejections also map to 400. `JobNotFoundException` maps to 404. `HttpRequestMethodNotSupportedException` maps to 405 with a safe error body and an `Allow` header listing supported methods (verified manually). Other exceptions handled by the advice map to 500.
 
 The advice does not preserve Spring MVC's status codes and headers for unlisted framework errors. Unsupported content types and missing-route exceptions can therefore reach the generic 500 handler. A client that rejects JSON may receive an error response without the JSON body.
 
@@ -93,8 +93,8 @@ Error responses omit raw payloads and database exception details. `GET /api/jobs
 ## Related decisions
 
 - [0001 Use PostgreSQL as the job queue](decisions/0001-postgresql-as-queue.md) — durable job storage and single-commit submission.
-- [0002 M3 execution timing and history](decisions/0002-m3-execution-timing-and-history.md) — retry scheduling, saved budget, and attempt history fields.
-- [0003 M2 execution transaction boundaries](decisions/0003-m2-execution-transaction-boundaries.md) — claim commit before HTTP and ownership-checked completion.
-- [0004 M4 PostgreSQL SKIP LOCKED claiming](decisions/0004-m4-skip-locked-claiming.md) — concurrent candidate selection across workers.
+- [0002 Execution timing and attempt history](decisions/0002-execution-timing-and-history.md) — retry scheduling, saved budget, and attempt history fields.
+- [0003 Execution transaction boundaries](decisions/0003-execution-transaction-boundaries.md) — claim commit before HTTP and ownership-checked completion.
+- [0004 PostgreSQL SKIP LOCKED claiming](decisions/0004-skip-locked-claiming.md) — concurrent candidate selection across workers.
 - [0005 Receiver idempotency by job UUID](decisions/0005-receiver-idempotency.md) — `Idempotency-Key` header and reference receiver deduplication.
 - [0006 Bounded worker crash recovery](decisions/0006-bounded-worker-crash-recovery.md) — lease expiry, `ABANDONED` attempts, and recovery transitions.

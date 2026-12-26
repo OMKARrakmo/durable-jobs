@@ -2,13 +2,13 @@
 
 ## Foundation and ownership
 
-Java 21 / Spring Boot sender processes share a PostgreSQL jobs database. The local reference receiver uses a separate PostgreSQL database. Flyway owns versioned migrations and Hibernate validates mappings. Applied migrations stay intact. [README](../README.md) owns setup, shipped settings, and database-test instructions. [CURRENT.md](../CURRENT.md) summarizes verified outcomes.
+Java 21 / Spring Boot sender processes share a PostgreSQL jobs database. The local reference receiver uses a separate PostgreSQL database. Flyway owns versioned migrations and Hibernate validates mappings. Applied migrations stay intact. [README](../README.md) owns setup, shipped settings, and database-test instructions. [VERIFICATION.md](VERIFICATION.md) summarizes verified outcomes.
 
 Under com.omkar.durablejobs, job/controller and job/dto own HTTP records and responses. job/service/impl/JobServiceImpl validates and maps submissions. job/entity and job/repository own persistence; job/service/JobExecutionService owns claim and completion transactions; JobRecoveryService owns recovery transactions. worker/JobWorker coordinates delivery; webhook/WebhookClient and WebhookProperties own outbound HTTP and bound settings. common/exception owns safe API errors. Dependencies use constructor injection.
 
 ## Persistence and submission
 
-V1 creates jobs with an application-generated UUID primary key, object-constrained JSONB payload, VARCHAR status, and application-generated timestamptz created_at. V2 adds execution states. V3 adds `RETRY_WAIT`, `next_attempt_at`, the saved total attempt budget `max_attempts`, and `job_attempts`. A job has a due time exactly when it is `RETRY_WAIT`. Attempt rows have unique `(job_id, attempt_number)` pairs and record claim time and optional completion results. Job and JobAttempt use generated UUIDs and name-based VARCHAR enums; Job stores JSON text in a String. [ADR 0002](decisions/0002-m3-execution-timing-and-history.md) owns the persistence decision.
+V1 creates jobs with an application-generated UUID primary key, object-constrained JSONB payload, VARCHAR status, and application-generated timestamptz created_at. V2 adds execution states. V3 adds `RETRY_WAIT`, `next_attempt_at`, the saved total attempt budget `max_attempts`, and `job_attempts`. A job has a due time exactly when it is `RETRY_WAIT`. Attempt rows have unique `(job_id, attempt_number)` pairs and record claim time and optional completion results. Job and JobAttempt use generated UUIDs and name-based VARCHAR enums; Job stores JSON text in a String. [ADR 0002](decisions/0002-execution-timing-and-history.md) owns the persistence decision.
 
 Submission commits before the controller constructs the 202 response. See the [API contract](API.md) for submission and lookup.
 
@@ -16,7 +16,7 @@ Submission commits before the controller constructs the 202 response. See the [A
 
 When enabled, `JobWorker` uses fixed-delay scheduling and calls transactional `JobExecutionService.claimNext` once per poll. An empty result ends the poll. Claim captures one UTC time truncated to microseconds and passes it to native `JobRepository.findClaimCandidatesForUpdate` and the guarded JPQL update. Selection includes `QUEUED` jobs and `RETRY_WAIT` jobs with `next_attempt_at <= :now`. It orders by `created_at` for queued jobs or `next_attempt_at` for waiting jobs, then UUID, and uses `LIMIT 1 FOR UPDATE SKIP LOCKED` to select and lock at most one available candidate. The query casts `payload` from JSONB to text and aliases the returned columns as `id` and `payload` for `ClaimCandidateView`.
 
-A conflicting row lock causes selection to skip that candidate and consider the next eligible row. If no eligible unlocked candidate is available, selection returns an empty list. Ordering applies to available candidates; it does not guarantee strict global FIFO or fairness. `SKIP LOCKED` skips conflicting row locks, but does not eliminate waits for table-level locks. [ADR 0004](decisions/0004-m4-skip-locked-claiming.md) records the PostgreSQL-specific choice.
+A conflicting row lock causes selection to skip that candidate and consider the next eligible row. If no eligible unlocked candidate is available, selection returns an empty list. Ordering applies to available candidates; it does not guarantee strict global FIFO or fairness. `SKIP LOCKED` skips conflicting row locks, but does not eliminate waits for table-level locks. [ADR 0004](decisions/0004-skip-locked-claiming.md) records the PostgreSQL-specific choice.
 
 Under the selected job lock, the service derives the next one-based attempt number from saved history and inserts and flushes an open attempt. The guarded update then sets `RUNNING`, clears the due time, freezes the budget with `coalesce`, and saves the attempt UUID as owner. Lease expiry uses PostgreSQL `clock_timestamp()` plus the configured duration. An unexpected update count throws, rolling back the attempt insertion too. The bulk update clears the persistence context, so the service reloads the saved budget. The immutable `ClaimedJob` carries job ID, payload, attempt ID, attempt number, and saved budget.
 
@@ -24,7 +24,7 @@ The SELECT's row lock remains held until the enclosing claim transaction commits
 
 ## Outbound HTTP
 
-The claim proxy commits before the nontransactional `JobWorker` calls `WebhookClient.deliver`. A claim failure ends the poll before HTTP. Both service methods use default `REQUIRED` propagation and rely on the worker having no enclosing transaction. See [ADR 0003](decisions/0003-m2-execution-transaction-boundaries.md).
+The claim proxy commits before the nontransactional `JobWorker` calls `WebhookClient.deliver`. A claim failure ends the poll before HTTP. Both service methods use default `REQUIRED` propagation and rely on the worker having no enclosing transaction. See [ADR 0003](decisions/0003-execution-transaction-boundaries.md).
 
 `WebhookProperties` is constructor-bound to an immutable record and requires an HTTP(S) URL with a host and positive timeouts. The receiver URL comes from operator configuration and can be outside loopback.
 
@@ -58,7 +58,7 @@ Finish times, retry due times, and eligibility comparisons use microsecond preci
 
 The transaction captures PostgreSQL `clock_timestamp()` once as both the batch cutoff and recovery timestamp. `findExpiredJobsForUpdate` selects at most the batch size of RUNNING jobs with `lease_expires_at <= cutoff`, ordered by `(lease_expires_at, id)`, using `FOR UPDATE SKIP LOCKED` and V4's matching partial index. Equality is eligible. The full selection locks all selected jobs before any attempt reads.
 
-For each selected UUID, reload the job and check its status, owner, expiry, and saved budget under its lock. Read the exact open attempt identified by `current_attempt_id` and its persisted attempt number. `RetryPolicy.decideAbandonment` owns the next-state decision. The developer implemented this method using the shared `backoffDelay` calculation without treating abandonment as an observed HTTP failure.
+For each selected UUID, reload the job and check its status, owner, expiry, and saved budget under its lock. Read the exact open attempt identified by `current_attempt_id` and its persisted attempt number. `RetryPolicy.decideAbandonment` owns the next-state decision, reusing the shared `backoffDelay` calculation without treating abandonment as an observed HTTP failure.
 
 An abandoned attempt consumed one execution. With saved budget remaining, schedule RETRY_WAIT from the recovery timestamp using existing capped exponential backoff; otherwise use FAILED with no due time. Finish the attempt as ABANDONED with null HTTP status and safe reason `LEASE_EXPIRED`: the receiver outcome is unknown. V5 permits this result and requires its HTTP status to remain null. Update job status and due time while clearing `current_attempt_id` and `lease_expires_at` in one statement. Ordinary claiming creates the next attempt later, using the same job UUID for HTTP.
 
@@ -85,7 +85,7 @@ sweep A: locks expired J1 ---- processes ---- commits
 sweep B: overlapping selection skips J1 -> takes other jobs or none
 ```
 
-[ADR 0006](decisions/0006-bounded-worker-crash-recovery.md) records the approved choice. Runtime evidence and outstanding checks are recorded in [CURRENT.md](../CURRENT.md#worker-crash-recovery-task-3).
+[ADR 0006](decisions/0006-bounded-worker-crash-recovery.md) records the approved choice. Runtime evidence is recorded in [VERIFICATION.md](VERIFICATION.md#worker-crash-recovery).
 
 ## Restart and failure limits
 
@@ -93,4 +93,4 @@ PostgreSQL retains committed `RETRY_WAIT` jobs, their due times and saved budget
 
 A job interrupted after claim commits and before completion commits stays `RUNNING` with an open attempt until an eligible recovery sweep commits. Ordinary claiming excludes RUNNING. Recovery requires an enabled worker process. A receiver may process a POST before a crash, retryable error, or timeout reaches the worker. A later attempt can deliver the same payload again, so the receiver may observe duplicate delivery.
 
-Each worker performs one synchronous delivery at a time alongside independent bounded recovery. Receiver idempotency protects the reference receiver's transactional effect when another delivery occurs. An abandoned final execution may produce FAILED despite a committed receiver effect. No reconciliation, heartbeat, throughput, or fairness guarantee is provided. [CURRENT.md](../CURRENT.md#limitations-and-next-decision) tracks limits; [ADR 0001](decisions/0001-postgresql-as-queue.md) records the storage choice.
+Each worker performs one synchronous delivery at a time alongside independent bounded recovery. Receiver idempotency protects the reference receiver's transactional effect when another delivery occurs. An abandoned final execution may produce FAILED despite a committed receiver effect. No reconciliation, heartbeat, throughput, or fairness guarantee is provided. [VERIFICATION.md](VERIFICATION.md#operational-limits) tracks limits; [ADR 0001](decisions/0001-postgresql-as-queue.md) records the storage choice.

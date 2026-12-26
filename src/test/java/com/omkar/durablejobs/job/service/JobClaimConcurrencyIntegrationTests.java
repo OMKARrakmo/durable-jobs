@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(properties = {
         "durable-jobs.worker.enabled=false",
         "spring.datasource.url=jdbc:postgresql://localhost:5432/durable_jobs_test",
-        "spring.datasource.username=${TEST_DB_USER:postgres}",
+        "spring.datasource.username=${TEST_DB_USER}",
         "spring.datasource.password=${TEST_DB_PASSWORD}"
 })
 class JobClaimConcurrencyIntegrationTests {
