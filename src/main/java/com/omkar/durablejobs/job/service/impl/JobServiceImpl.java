@@ -3,11 +3,15 @@ package com.omkar.durablejobs.job.service.impl;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import com.omkar.durablejobs.common.exception.JobNotFoundException;
 import com.omkar.durablejobs.job.dto.CreateJobRequest;
+import com.omkar.durablejobs.job.dto.JobAttemptResponse;
+import com.omkar.durablejobs.job.dto.JobAttemptHistoryResponse;
 import com.omkar.durablejobs.job.dto.JobResponse;
 import com.omkar.durablejobs.job.entity.Job;
+import com.omkar.durablejobs.job.repository.JobAttemptRepository;
 import com.omkar.durablejobs.job.repository.JobRepository;
 import com.omkar.durablejobs.job.service.JobService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class JobServiceImpl implements JobService {
     private static final int MAX_PAYLOAD_BYTES = 65_536;
     private final JobRepository repository;
+    private final JobAttemptRepository attemptRepository;
     private final JsonMapper jsonMapper;
 
 
@@ -44,6 +49,19 @@ public class JobServiceImpl implements JobService {
     @Override
     public JobResponse getById(UUID id) {
         return toResponse(repository.findById(id).orElseThrow(() -> new JobNotFoundException(id)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public JobAttemptHistoryResponse getAttempts(UUID id) {
+        Job job = repository.findById(id).orElseThrow(() -> new JobNotFoundException(id));
+        List<JobAttemptResponse> attempts = attemptRepository.findByJob_IdOrderByAttemptNumberAsc(id).stream()
+                .map(attempt -> new JobAttemptResponse(
+                        attempt.getId(), attempt.getAttemptNumber(), attempt.getClaimedAt(),
+                        attempt.getFinishedAt(), attempt.getOutcome(),
+                        attempt.getHttpStatus(), attempt.getReasonCode()))
+                .toList();
+        return new JobAttemptHistoryResponse(job.getId(), job.getStatus(), job.getMaxAttempts(), attempts);
     }
 
 

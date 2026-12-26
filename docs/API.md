@@ -32,6 +32,41 @@ Lease recovery can also schedule `RETRY_WAIT` after an abandoned execution when 
 
 The scheduled worker handles delivery. [Architecture](ARCHITECTURE.md) describes execution and failure behavior.
 
+## Attempt history
+
+GET `/api/jobs/{id}/attempts` returns **200** with the job's current `status`, its saved `maxAttempts`, and an `attempts` array ordered by `attemptNumber` ascending. UUID validation follows the job lookup contract. An unknown job returns 404.
+
+```json
+{
+  "jobId": "d4955428-84bc-4bc4-858f-e028524c764b",
+  "status": "SUCCEEDED",
+  "maxAttempts": 3,
+  "attempts": [
+    {
+      "id": "a1e6c0d2-5fd4-4c97-8e35-2f4b1d6f3c11",
+      "attemptNumber": 1,
+      "claimedAt": "2026-12-26T10:00:02Z",
+      "finishedAt": "2026-12-26T10:00:03Z",
+      "outcome": "SUCCEEDED",
+      "httpStatus": 204,
+      "reasonCode": null
+    }
+  ]
+}
+```
+
+`jobId` repeats the requested job UUID, and `status` is the job's status at read time. `maxAttempts` is the saved attempt limit; it is null until the first claim saves it. An existing job with no attempts returns `"attempts": []`.
+
+Each attempt `id` identifies that attempt. `claimedAt` and `finishedAt` are UTC timestamps. Outcomes are `SUCCEEDED`, `RETRYABLE_FAILURE`, `PERMANENT_FAILURE`, and `ABANDONED`. An open attempt has null `finishedAt`, `outcome`, `httpStatus`, and `reasonCode`. An abandoned attempt has null `httpStatus` and reason `LEASE_EXPIRED`. Other failures may also have a null HTTP status when no response was recorded.
+
+The endpoint reads the job and its committed history in a read-only service transaction. Workers may add or finish attempts between requests. The response contains the persisted attempt fields, including optional safe reason codes. Historical retry due times are outside this response.
+
+For a job UUID returned by submission, run the following from PowerShell and expect the wrapper with its attempt array. A freshly submitted job with the worker disabled returns `"attempts": []` and `maxAttempts` null.
+
+```powershell
+curl.exe -i "http://127.0.0.1:8080/api/jobs/<job-uuid>/attempts"
+```
+
 ## Webhook delivery
 
 The sender POSTs the stored JSON payload as `application/json` to its configured receiver URL. `Idempotency-Key` carries the job UUID as a hyphenated string and stays the same on every attempt of that job.

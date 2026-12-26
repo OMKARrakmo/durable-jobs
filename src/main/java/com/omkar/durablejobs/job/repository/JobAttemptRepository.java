@@ -1,6 +1,7 @@
 package com.omkar.durablejobs.job.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,6 +13,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface JobAttemptRepository extends JpaRepository<JobAttempt, UUID> {
+
+    List<JobAttempt> findByJob_IdOrderByAttemptNumberAsc(UUID jobId);
 
     @Query("""
             select a from JobAttempt a

@@ -3,6 +3,7 @@ package com.omkar.durablejobs.job.controller;
 import java.net.URI;
 import java.util.UUID;
 import com.omkar.durablejobs.job.dto.CreateJobRequest;
+import com.omkar.durablejobs.job.dto.JobAttemptHistoryResponse;
 import com.omkar.durablejobs.job.dto.JobResponse;
 import com.omkar.durablejobs.job.service.JobService;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,15 @@ public class JobController {
 
     @GetMapping("/{id}")
     public ResponseEntity<JobResponse> getById(@PathVariable String id) {
+        return ResponseEntity.ok(service.getById(parseUuid(id)));
+    }
+
+    @GetMapping("/{id}/attempts")
+    public ResponseEntity<JobAttemptHistoryResponse> getAttempts(@PathVariable String id) {
+        return ResponseEntity.ok(service.getAttempts(parseUuid(id)));
+    }
+
+    private UUID parseUuid(String id) {
         UUID uuid;
         try {
             uuid = UUID.fromString(id);
@@ -36,7 +46,7 @@ public class JobController {
         if (!uuid.toString().equalsIgnoreCase(id)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid UUID");
         }
-        return ResponseEntity.ok(service.getById(uuid));
+        return uuid;
     }
 
 
